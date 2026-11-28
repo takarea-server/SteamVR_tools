@@ -35,7 +35,7 @@ public class VrSettingsFile
             && v.TryGetValue<bool>(out var enabled)
             && !enabled)
         {
-            return Mode.Beyond;
+            return Mode.Lighthouse;
         }
         return Mode.Pico;
     }
@@ -44,7 +44,7 @@ public class VrSettingsFile
     {
         var root = LoadRoot();
 
-        if (mode == Mode.Beyond)
+        if (mode == Mode.Lighthouse)
         {
             if (root[Section] is not JsonObject section)
             {

@@ -5,10 +5,10 @@ public class MainForm : Form
 {
     private readonly Label _status = new() { AutoSize = true, Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
     private readonly NoFocusButton _pico = new() { Text = "Pico モード", Width = 140, Height = 40 };
-    private readonly NoFocusButton _beyond = new() { Text = "Beyond モード", Width = 140, Height = 40 };
+    private readonly NoFocusButton _lighthouse = new() { Text = "Lighthouse モード", Width = 140, Height = 40 };
 
     public event Action? PicoRequested;
-    public event Action? BeyondRequested;
+    public event Action? LighthouseRequested;
 
     public MainForm()
     {
@@ -20,10 +20,10 @@ public class MainForm : Form
 
         _status.Location = new Point(20, 20);
         _pico.Location = new Point(20, 80);
-        _beyond.Location = new Point(180, 80);
+        _lighthouse.Location = new Point(180, 80);
         _pico.Click += (_, _) => PicoRequested?.Invoke();
-        _beyond.Click += (_, _) => BeyondRequested?.Invoke();
-        Controls.AddRange(new Control[] { _status, _pico, _beyond });
+        _lighthouse.Click += (_, _) => LighthouseRequested?.Invoke();
+        Controls.AddRange(new Control[] { _status, _pico, _lighthouse });
     }
 
     public void SetStatus(string text) => _status.Text = text;
@@ -31,7 +31,7 @@ public class MainForm : Form
     public void SetBusy(bool busy)
     {
         _pico.Enabled = !busy;
-        _beyond.Enabled = !busy;
+        _lighthouse.Enabled = !busy;
     }
 }
 

@@ -29,7 +29,7 @@ public class TrayApp : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Opening += (_, _) => Refresh();
         menu.Items.Add("Pico モード", null, async (_, _) => await SwitchAsync(Mode.Pico));
-        menu.Items.Add("Beyond モード", null, async (_, _) => await SwitchAsync(Mode.Beyond));
+        menu.Items.Add("Lighthouse モード", null, async (_, _) => await SwitchAsync(Mode.Lighthouse));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("ウィンドウを開く", null, (_, _) => ShowWindow());
         menu.Items.Add("終了", null, (_, _) => Quit());
@@ -38,7 +38,7 @@ public class TrayApp : ApplicationContext
         _tray.Visible = true;
 
         _form.PicoRequested += async () => await SwitchAsync(Mode.Pico);
-        _form.BeyondRequested += async () => await SwitchAsync(Mode.Beyond);
+        _form.LighthouseRequested += async () => await SwitchAsync(Mode.Lighthouse);
         _form.VisibleChanged += (_, _) => { if (_form.Visible) Refresh(); };
         // ×ボタンはトレイに格納するだけ。終了はトレイメニューの「終了」から。
         _form.FormClosing += (_, e) =>
@@ -95,7 +95,7 @@ public class TrayApp : ApplicationContext
         string text;
         try
         {
-            text = _switcher!.CurrentMode() == Mode.Pico ? "現在: Pico モード" : "現在: Beyond モード";
+            text = _switcher!.CurrentMode() == Mode.Pico ? "現在: Pico モード" : "現在: Lighthouse モード";
         }
         catch (VrSettingsException)
         {
@@ -153,7 +153,7 @@ public class TrayApp : ApplicationContext
 
     private void Report(SwitchResult result, Mode target)
     {
-        var name = target == Mode.Pico ? "Pico" : "Beyond";
+        var name = target == Mode.Pico ? "Pico" : "Lighthouse";
         switch (result.Outcome)
         {
             case SwitchOutcome.Failed:
