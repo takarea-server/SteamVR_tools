@@ -26,10 +26,10 @@ public class VrSettingsFileTests : IDisposable
     }
 
     [Fact]
-    public void ReadMode_EnableFalse_ReturnsBeyond()
+    public void ReadMode_EnableFalse_ReturnsLighthouse()
     {
         var f = new VrSettingsFile(Write("{\"driver_pico\":{\"enable\":false}}"));
-        Assert.Equal(Mode.Beyond, f.ReadMode());
+        Assert.Equal(Mode.Lighthouse, f.ReadMode());
     }
 
     [Fact]
@@ -54,10 +54,10 @@ public class VrSettingsFileTests : IDisposable
     }
 
     [Fact]
-    public void WriteMode_Beyond_AddsEnableFalse_KeepsOtherSections()
+    public void WriteMode_Lighthouse_AddsEnableFalse_KeepsOtherSections()
     {
         var path = Write("{\"steamvr\":{\"a\":1}}");
-        new VrSettingsFile(path).WriteMode(Mode.Beyond);
+        new VrSettingsFile(path).WriteMode(Mode.Lighthouse);
         var root = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.Equal(1, (int)root["steamvr"]!["a"]!);
         Assert.False((bool)root["driver_pico"]!["enable"]!);
@@ -87,7 +87,7 @@ public class VrSettingsFileTests : IDisposable
     public void WriteMode_InvalidJson_Throws_FileUnchanged()
     {
         var path = Write("{ not json");
-        Assert.Throws<VrSettingsException>(() => new VrSettingsFile(path).WriteMode(Mode.Beyond));
+        Assert.Throws<VrSettingsException>(() => new VrSettingsFile(path).WriteMode(Mode.Lighthouse));
         Assert.Equal("{ not json", File.ReadAllText(path));
     }
 }

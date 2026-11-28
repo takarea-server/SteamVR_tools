@@ -49,11 +49,11 @@ public class ModeSwitcherTests : IDisposable
     {
         var s = Create();
         var asked = false;
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel, () => asked = true));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel, () => asked = true));
 
         Assert.Equal(SwitchOutcome.Switched, r.Outcome);
         Assert.False(asked);
-        Assert.Equal(Mode.Beyond, s.CurrentMode());
+        Assert.Equal(Mode.Lighthouse, s.CurrentMode());
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class ModeSwitcherTests : IDisposable
     {
         var s = Create();
         _vr.Running = true;
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel));
 
         Assert.Equal(SwitchOutcome.Cancelled, r.Outcome);
         Assert.Equal(Mode.Pico, s.CurrentMode());
@@ -73,10 +73,10 @@ public class ModeSwitcherTests : IDisposable
     {
         var s = Create();
         _vr.Running = true;
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Manual));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Manual));
 
         Assert.Equal(SwitchOutcome.SwitchedManualRestartNeeded, r.Outcome);
-        Assert.Equal(Mode.Beyond, s.CurrentMode());
+        Assert.Equal(Mode.Lighthouse, s.CurrentMode());
         Assert.Empty(_vr.Calls);
     }
 
@@ -86,9 +86,9 @@ public class ModeSwitcherTests : IDisposable
         var s = Create();
         _vr.Running = true;
         _vr.OnClose = () => Assert.Equal(Mode.Pico, s.CurrentMode()); // close 時点ではまだ書き換わっていない
-        _vr.OnStart = () => Assert.Equal(Mode.Beyond, s.CurrentMode()); // start 時点では書き換え済み
+        _vr.OnStart = () => Assert.Equal(Mode.Lighthouse, s.CurrentMode()); // start 時点では書き換え済み
 
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Restart));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Restart));
 
         Assert.Equal(SwitchOutcome.SwitchedAndRestarted, r.Outcome);
         Assert.Equal(new[] { "close", "start" }, _vr.Calls);
@@ -101,11 +101,11 @@ public class ModeSwitcherTests : IDisposable
         _vr.Running = true;
         _vr.StartResult = false;
 
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Restart));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Restart));
 
         Assert.Equal(SwitchOutcome.Failed, r.Outcome);
         Assert.Contains("起動", r.ErrorMessage);
-        Assert.Equal(Mode.Beyond, s.CurrentMode()); // 設定は切り替わっている
+        Assert.Equal(Mode.Lighthouse, s.CurrentMode()); // 設定は切り替わっている
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class ModeSwitcherTests : IDisposable
         _vr.CloseResult = false;
         var before = File.ReadAllBytes(_settingsPath);
 
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Restart));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Restart));
 
         Assert.Equal(SwitchOutcome.Failed, r.Outcome);
         Assert.False(string.IsNullOrEmpty(r.ErrorMessage));
@@ -133,7 +133,7 @@ public class ModeSwitcherTests : IDisposable
         // 読み取りは許すが置き換え(書き込み)は許さない状態にして、書き込みだけ失敗させる。
         using (new FileStream(_settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel));
+            var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel));
             Assert.Equal(SwitchOutcome.Failed, r.Outcome);
             Assert.False(string.IsNullOrEmpty(r.ErrorMessage));
         }
@@ -150,7 +150,7 @@ public class ModeSwitcherTests : IDisposable
         File.SetAttributes(_settingsPath, FileAttributes.ReadOnly);
         try
         {
-            var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel));
+            var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel));
 
             Assert.Equal(SwitchOutcome.Failed, r.Outcome);
             // 元のファイルは無傷なので、「元に戻すのにも失敗」と誤警告してはいけない。
@@ -168,7 +168,7 @@ public class ModeSwitcherTests : IDisposable
     public async Task Switch_InvalidJson_ReturnsFailedWithMessage_FileUnchanged()
     {
         var s = Create("{ broken");
-        var r = await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel));
+        var r = await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel));
 
         Assert.Equal(SwitchOutcome.Failed, r.Outcome);
         Assert.False(string.IsNullOrEmpty(r.ErrorMessage));
@@ -179,7 +179,7 @@ public class ModeSwitcherTests : IDisposable
     public async Task Switch_CreatesBackupBeforeWrite()
     {
         var s = Create();
-        await s.SwitchAsync(Mode.Beyond, Ask(RunningChoice.Cancel));
+        await s.SwitchAsync(Mode.Lighthouse, Ask(RunningChoice.Cancel));
 
         var backup = Assert.Single(Directory.GetFiles(_backupDir));
         Assert.Equal(PicoJson, File.ReadAllText(backup));
