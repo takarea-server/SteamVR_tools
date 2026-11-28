@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest # net10.0-windows (WinForms) のため Windows が必要
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # テストが参照しない App のコンパイルエラーもここで検出する
+      - name: Build
+        run: dotnet build SteamVRTools.slnx -c Release
+
+      - name: Test
+        run: dotnet test SteamVRTools.slnx -c Release --no-build
