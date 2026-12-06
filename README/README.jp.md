@@ -24,6 +24,19 @@ dotnet run --project src/SteamVRTools.App
 
 設定とバックアップは `%APPDATA%\SteamVRTools\` に保存されます。
 
+## トラッキング確認(作業中)
+
+`src/SteamVRTools.TrackingCheck` は、全機器の位置と追跡状態を1秒に10回更新して一覧表示する別ウィンドウです。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。
+
+```
+dotnet run --project src/SteamVRTools.TrackingCheck
+```
+
+- SteamVRにバックグラウンドアプリとして接続します。SteamVRを自分から起動することはありません。起動していなければ2秒ごとに再接続を試みます。
+- 接続済み・姿勢が有効・追跡状態が `Running_OK` のときだけ **OK** です。括弧付きの座標は信用できない値です。
+- 最後の列は今のOK/NGが何秒続いているかです。機器を覆ってからNGになるまでの時間を測れます。
+- Valve公式のOpenVR v2.15.6(`openvr_api.cs` と64bit版 `openvr_api.dll`、BSD-3-Clause)を `src/SteamVRTools.TrackingCheck/OpenVR/` に置いています。
+
 ## 状況
 
 第1段階(モード切り替え)は実装済みです。設計と未確認の事項(例: Beyond 2e のために PICO Connect 以外に切り替えが必要か)は [docs/design.md](../docs/design.md) を参照してください。
