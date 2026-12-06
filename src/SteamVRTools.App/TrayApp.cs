@@ -121,11 +121,13 @@ public class TrayApp : ApplicationContext
     {
         if (_trackingForm is null)
         {
-            _trackingForm = new MeasurementForm { Icon = AppIcon.Load() };
+            var icon = AppIcon.Load();
+            _trackingForm = new MeasurementForm { Icon = icon };
             _trackingForm.FormClosed += (_, _) =>
             {
                 _trackingForm?.Dispose();
                 _trackingForm = null;
+                icon.Dispose();
             };
             _trackingForm.Show();
         }
@@ -203,15 +205,23 @@ public class TrayApp : ApplicationContext
             return;
         }
 
-        // 計測ウィンドウに未保存の記録があれば先に確認する。キャンセルされたら終了しない。
-        _trackingForm?.Close();
+        // 計測ウィンドウに未保存の記録があれば先に確認する。確認を見落とさないよう前に出す。
+        // キャンセルされたら終了しない。
+        if (_trackingForm is not null)
+        {
+            _trackingForm.WindowState = FormWindowState.Normal;
+            _trackingForm.Activate();
+            _trackingForm.Close();
+        }
         if (_trackingForm is not null)
         {
             return;
         }
 
         _tray.Visible = false;
+        var trayIcon = _tray.Icon;
         _tray.Dispose();
+        trayIcon?.Dispose();
         _form.Dispose();
         ExitThread();
     }

@@ -31,7 +31,8 @@ public sealed class DeviceTrack
     /// <summary>OK だった割合(0〜1)。サンプルがなければ null。</summary>
     public double? OkRate => TotalSamples == 0 ? null : (double)OkSamples / TotalSamples;
 
-    internal void Add(TrackingSample sample)
+    /// <summary>サンプルを加える。軌跡か途切れの印が増えたら true(描画の更新が要る)。</summary>
+    internal bool Add(TrackingSample sample)
     {
         TotalSamples++;
         if (sample.Ok)
@@ -44,20 +45,25 @@ public sealed class DeviceTrack
                 _segments.Add(_current);
             }
             // 描画を軽くするため、直前の点からほとんど動いていない点は軌跡に加えない(OK率には数える)。
+            var added = false;
             if (_current.Count == 0 || Distance(_current[^1].Position, sample.Position) >= _minPointDistance)
             {
                 _current.Add(new TrackPoint(sample.Time, sample.Position));
+                added = true;
             }
             _lastGood = sample.Position;
-            return;
+            return added;
         }
 
         _current = null;
+        var marked = false;
         if (!_inDropout && _lastGood is { } last)
         {
             _dropouts.Add(new Dropout(sample.Time, last));
+            marked = true;
         }
         _inDropout = true;
+        return marked;
     }
 
     private static float Distance(Vec3 a, Vec3 b)

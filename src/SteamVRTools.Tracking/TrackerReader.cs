@@ -17,7 +17,8 @@ public sealed record DeviceSnapshot(
     Vec3 Forward)
 {
     /// <summary>接続済みで、姿勢が有効で、追跡状態が Running_OK のものだけを OK とする。</summary>
-    public bool Ok => Connected && PoseValid && Result == ETrackingResult.Running_OK;
+    public bool Ok => Connected && PoseValid && Result == ETrackingResult.Running_OK
+        && float.IsFinite(Position.X) && float.IsFinite(Position.Y) && float.IsFinite(Position.Z);
 
     public DeviceKind Kind => DeviceClass switch
     {
@@ -28,9 +29,8 @@ public sealed record DeviceSnapshot(
         _ => DeviceKind.Other,
     };
 
-    /// <summary>記録用の形に変換する。シリアルが取れない機器は番号で代用する。</summary>
-    public TrackingSample ToSample(TimeSpan time) =>
-        new(time, Serial.Length > 0 ? Serial : $"#{Index}", Kind, Ok, Position, Forward);
+    /// <summary>記録用の形に変換する。Serial は取れない機器なら番号で代用済み。</summary>
+    public TrackingSample ToSample(TimeSpan time) => new(time, Serial, Kind, Ok, Position, Forward);
 }
 
 /// <summary>
@@ -41,6 +41,13 @@ public sealed class TrackerReader : IDisposable
 {
     private readonly TrackedDevicePose_t[] _poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
     private CVRSystem? _system;
+
+    /// <summary>機器の種類・モデル・シリアルは毎回読むと重いので、番号ごとに覚えておく。</summary>
+    private readonly Dictionary<uint, (ETrackedDeviceClass Class, string Model, string Serial)> _info = [];
+
+    /// <summary>機器が1台も見えなくなってからの時間を測る(SteamVR が通知なしに落ちたときの検出用)。</summary>
+    private long? _noDevicesSince;
+    private const long NoDevicesTimeoutMs = 5000;
 
     public bool IsConnected => _system is not null;
 
@@ -68,6 +75,12 @@ public sealed class TrackerReader : IDisposable
             LastError = "openvr_api.dll が見つかりません";
             return false;
         }
+        catch (Exception e)
+        {
+            _system = null;
+            LastError = $"OpenVR を読み込めません ({e.GetType().Name})";
+            return false;
+        }
 
         if (error != EVRInitError.None || _system is null)
         {
@@ -80,6 +93,8 @@ public sealed class TrackerReader : IDisposable
 
         LastError = "";
         PlayAreaChanged = true;
+        _info.Clear();
+        _noDevicesSince = null;
         return true;
     }
 
@@ -97,12 +112,17 @@ public sealed class TrackerReader : IDisposable
         var size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<VREvent_t>();
         while (_system.PollNextEvent(ref ev, size))
         {
-            if (ev.eventType == (uint)EVREventType.VREvent_Quit)
+            if (ev.eventType is (uint)EVREventType.VREvent_Quit or (uint)EVREventType.VREvent_DriverRequestedQuit)
             {
                 _system.AcknowledgeQuit_Exiting();
-                Disconnect();
-                LastError = "SteamVR が終了しました";
+                Disconnect("SteamVR が終了しました");
                 return null;
+            }
+            if (ev.eventType is (uint)EVREventType.VREvent_TrackedDeviceActivated
+                or (uint)EVREventType.VREvent_TrackedDeviceDeactivated
+                or (uint)EVREventType.VREvent_TrackedDeviceUpdated)
+            {
+                _info.Remove(ev.trackedDeviceIndex);
             }
             if (ev.eventType is (uint)EVREventType.VREvent_ChaperoneDataHasChanged
                 or (uint)EVREventType.VREvent_ChaperoneUniverseHasChanged)
@@ -122,19 +142,42 @@ public sealed class TrackerReader : IDisposable
                 continue;
             }
 
+            if (!_info.TryGetValue(i, out var info) || info.Class != deviceClass)
+            {
+                var serial = GetString(i, ETrackedDeviceProperty.Prop_SerialNumber_String);
+                info = (deviceClass, GetString(i, ETrackedDeviceProperty.Prop_ModelNumber_String), serial.Length > 0 ? serial : $"#{i}");
+                _info[i] = info;
+            }
+
             var pose = _poses[i];
             var m = pose.mDeviceToAbsoluteTracking;
             list.Add(new DeviceSnapshot(
                 i,
                 deviceClass,
-                GetString(i, ETrackedDeviceProperty.Prop_ModelNumber_String),
-                GetString(i, ETrackedDeviceProperty.Prop_SerialNumber_String),
+                info.Model,
+                info.Serial,
                 pose.bDeviceIsConnected,
                 pose.bPoseIsValid,
                 pose.eTrackingResult,
                 new Vec3(m.m3, m.m7, m.m11),
                 // 機器の -Z 軸を正面とみなす(ベースステーションの向きの表示に使う。実機での向きは未確認)。
                 new Vec3(-m.m2, -m.m6, -m.m10)));
+        }
+
+        // SteamVR が落ちると通知なしで全機器が消える。しばらく続いたら切断して再接続に任せる。
+        if (list.Count == 0)
+        {
+            var now = Environment.TickCount64;
+            _noDevicesSince ??= now;
+            if (now - _noDevicesSince > NoDevicesTimeoutMs)
+            {
+                Disconnect("SteamVR から応答がありません");
+                return null;
+            }
+        }
+        else
+        {
+            _noDevicesSince = null;
         }
         return list;
     }
@@ -190,14 +233,25 @@ public sealed class TrackerReader : IDisposable
         return error == ETrackedPropertyError.TrackedProp_Success ? sb.ToString() : "";
     }
 
-    private void Disconnect()
+    /// <summary>接続を切る。理由は LastError に残す。次の TryConnect でつなぎ直せる。</summary>
+    public void Disconnect(string reason)
     {
         if (_system is not null)
         {
-            OpenVR.Shutdown();
+            try
+            {
+                OpenVR.Shutdown();
+            }
+            catch (Exception)
+            {
+                // 終了処理で失敗しても、こちらの状態は切断にする。
+            }
             _system = null;
         }
+        LastError = reason;
+        _info.Clear();
+        _noDevicesSince = null;
     }
 
-    public void Dispose() => Disconnect();
+    public void Dispose() => Disconnect("");
 }

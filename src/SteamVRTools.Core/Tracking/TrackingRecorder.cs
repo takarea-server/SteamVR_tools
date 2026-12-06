@@ -11,7 +11,24 @@ public sealed class TrackingRecorder
     private readonly List<RecordedEvent> _log = [];
     private HashSet<string>? _selected;
 
+    /// <summary>ログの上限(件数)。機器5台を約64回/秒で記録して8時間ほど。超えたら記録を止める。</summary>
+    public const int DefaultMaxLogEntries = 10_000_000;
+
     public bool IsRecording { get; private set; }
+
+    /// <summary>CSV 保存用の生ログを持つか。比較用に読み込んだ記録では不要なので false にする。</summary>
+    public bool KeepLog { get; init; } = true;
+
+    public int MaxLogEntries { get; init; } = DefaultMaxLogEntries;
+
+    /// <summary>ログが上限に達して、記録を自動で止めたか。</summary>
+    public bool IsLogFull { get; private set; }
+
+    /// <summary>軌跡や途切れが変わるたびに増える番号(描画の更新判定に使う)。</summary>
+    public long Version { get; private set; }
+
+    /// <summary>軌跡の点が収まる床面の範囲。点がなければ null。</summary>
+    public FloorBounds? Bounds { get; private set; }
 
     /// <summary>軌跡に加える点どうしの最小距離(メートル)。これより近い点は描画用には捨てる。</summary>
     public float MinPointDistance { get; init; }
@@ -39,11 +56,20 @@ public sealed class TrackingRecorder
 
     public void Stop()
     {
-        if (IsRecording && _log.Count > 0 && _log[^1].Sample is { } last)
+        if (IsRecording && _log.Count > 0 && !_log[^1].IsStop)
         {
-            _log.Add(new RecordedEvent(last.Time, null));
+            _log.Add(RecordedEvent.StopAt(_log[^1].Time));
         }
         IsRecording = false;
+        BreakSegments();
+    }
+
+    /// <summary>
+    /// 次の OK から新しい区間を始める。停止のほか、SteamVR との接続が切れたときにも呼び、
+    /// 切断前と再接続後の点を線でつながないようにする。
+    /// </summary>
+    public void BreakSegments()
+    {
         foreach (var track in _tracks.Values)
         {
             track.BreakSegment();
@@ -54,7 +80,11 @@ public sealed class TrackingRecorder
     {
         _tracks.Clear();
         _log.Clear();
+        _log.TrimExcess();
         HasUnsavedData = false;
+        IsLogFull = false;
+        Bounds = null;
+        Version++;
     }
 
     public void MarkSaved() => HasUnsavedData = false;
@@ -84,13 +114,30 @@ public sealed class TrackingRecorder
                 continue;
             }
 
+            if (KeepLog && _log.Count >= MaxLogEntries)
+            {
+                IsLogFull = true;
+                Stop();
+                return;
+            }
+
             if (!_tracks.TryGetValue(s.Serial, out var track))
             {
                 track = new DeviceTrack(s.Serial, s.Kind, MinPointDistance);
                 _tracks.Add(s.Serial, track);
             }
-            track.Add(s);
-            _log.Add(new RecordedEvent(s.Time, s));
+            if (track.Add(s))
+            {
+                Version++;
+                if (s.Ok)
+                {
+                    Bounds = Bounds is { } b ? b.Include(s.Position) : new FloorBounds(s.Position.X, s.Position.X, s.Position.Z, s.Position.Z);
+                }
+            }
+            if (KeepLog)
+            {
+                _log.Add(new RecordedEvent(s.Time, s.Serial, s.Kind, s.Ok, s.Ok ? s.Position : default, false));
+            }
             HasUnsavedData = true;
         }
     }

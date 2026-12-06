@@ -14,6 +14,12 @@ public sealed class MeasurementForm : Form
 {
     private const int ReconnectIntervalMs = 2000;
 
+    /// <summary>描き直しの最短間隔。読み取り(約15 ms ごと)より粗くして描画の負荷を抑える。</summary>
+    private const int RepaintIntervalMs = 33;
+
+    /// <summary>床のマス目を描く範囲の上限(原点から各方向、メートル)。</summary>
+    private const float MaxGridExtent = 50f;
+
     private static readonly Color[] Palette =
     [
         Color.FromArgb(0x1f, 0x77, 0xb4), Color.FromArgb(0xff, 0x7f, 0x0e), Color.FromArgb(0x94, 0x67, 0xbd),
@@ -26,6 +32,12 @@ public sealed class MeasurementForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 15 };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private TimeSpan? _lastConnectAttempt;
+    private TimeSpan _lastRepaint;
+    private string _error = "";
+    private readonly Font _font = new("Yu Gothic UI", 10f);
+
+    /// <summary>軌跡を画面座標にしたものを入れる使い回しの入れ物(毎回の確保を避ける)。</summary>
+    private readonly List<PointF> _pointBuffer = [];
 
     /// <summary>最新の読み取り結果(記録していなくても今の位置を表示する)。</summary>
     private IReadOnlyList<DeviceSnapshot> _latest = [];
@@ -58,7 +70,7 @@ public sealed class MeasurementForm : Form
         Text = "トラッキング計測 (SteamVR Tools)";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1100, 700);
-        Font = new Font("Yu Gothic UI", 10f);
+        Font = _font;
 
         var viewButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(0, 4, 0, 0) };
         viewButtons.Controls.Add(ViewButton("斜め", () => { _camera.Yaw = 0.5f; _camera.Rotate(0, 0.6f - _camera.Pitch); }));
@@ -87,12 +99,22 @@ public sealed class MeasurementForm : Form
         _save.Click += (_, _) => SaveWithDialog();
         _load.Click += (_, _) => LoadOverlays();
         _clearOverlays.Click += (_, _) => { _overlays.Clear(); _clearOverlays.Enabled = false; };
-        FormClosing += (_, e) => e.Cancel = !ConfirmDiscard();
+        FormClosing += (_, e) =>
+        {
+            // Windows の終了やタスクマネージャーからの終了は止めない(確認を出すと終了を妨げるため)。
+            if (e.CloseReason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing) return;
+            e.Cancel = !ConfirmDiscard();
+        };
         _allDevices.CheckedChanged += (_, _) => { _devices.Enabled = !_allDevices.Checked; ApplySelection(); };
-        _devices.ItemCheck += (_, _) => BeginInvoke(ApplySelection);
+        // ItemCheck はチェックが変わる前に呼ばれるので、変わった後に反映する。
+        _devices.ItemCheck += (_, _) =>
+        {
+            if (IsHandleCreated && !IsDisposed) BeginInvoke(ApplySelection);
+        };
 
         _view.Paint += (_, e) => Draw(e.Graphics);
-        _view.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) _dragFrom = e.Location; };
+        _view.MouseEnter += (_, _) => _view.Focus();
+        _view.MouseDown += (_, e) => { _view.Focus(); if (e.Button == MouseButtons.Right) _dragFrom = e.Location; };
         _view.MouseUp += (_, _) => _dragFrom = null;
         _view.MouseMove += (_, e) =>
         {
@@ -100,12 +122,27 @@ public sealed class MeasurementForm : Form
             // 右へドラッグすると図も右へ回るよう、横方向は符号を反転する。
             _camera.Rotate(-(e.X - from.X) * 0.01f, (e.Y - from.Y) * 0.01f);
             _dragFrom = e.Location;
+            _view.Invalidate();
         };
-        _view.MouseWheel += (_, e) => _camera.Zoom(e.Delta > 0 ? 0.9f : 1.1f);
+        _view.MouseWheel += (_, e) => { _camera.Zoom(e.Delta > 0 ? 0.9f : 1.1f); _view.Invalidate(); };
 
         _timer.Tick += (_, _) => Tick();
         Shown += (_, _) => _timer.Start();
         FormClosed += (_, _) => { _timer.Stop(); _reader.Dispose(); };
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+            _reader.Dispose();
+        }
+        base.Dispose(disposing);
+        if (disposing)
+        {
+            _font.Dispose();
+        }
     }
 
     /// <summary>保存ダイアログを出して CSV に保存する。保存できたら true。</summary>
@@ -128,7 +165,7 @@ public sealed class MeasurementForm : Form
             _recorder.MarkSaved();
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             MessageBox.Show(this, $"保存できませんでした。\n{e.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
@@ -139,19 +176,35 @@ public sealed class MeasurementForm : Form
     {
         using var dialog = new OpenFileDialog { Filter = "CSV ファイル (*.csv)|*.csv", Multiselect = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        foreach (var path in dialog.FileNames)
+        UseWaitCursor = true;
+        try
+        {
+            LoadFiles(dialog.FileNames);
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+        _clearOverlays.Enabled = _overlays.Count > 0;
+        _view.Invalidate();
+    }
+
+    private void LoadFiles(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
         {
             try
             {
-                var rec = TrackingCsv.Load(path, _recorder.MinPointDistance);
+                // 比較用は再保存しないので、生ログは持たない(メモリ節約)。
+                var rec = TrackingCsv.Load(path, _recorder.MinPointDistance, keepLog: false);
                 _overlays.Add(new Overlay(Path.GetFileNameWithoutExtension(path), rec, OverlayPalette[_overlays.Count % OverlayPalette.Length]));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OutOfMemoryException)
             {
-                MessageBox.Show(this, $"{Path.GetFileName(path)} を読み込めませんでした。\n{e.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                var reason = e is OutOfMemoryException ? "メモリが足りません。" : e.Message;
+                MessageBox.Show(this, $"{Path.GetFileName(path)} を読み込めませんでした。\n{reason}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
-        _clearOverlays.Enabled = _overlays.Count > 0;
     }
 
     /// <summary>未保存の記録があれば、閉じる前に保存するか聞く。閉じてよければ true。</summary>
@@ -191,12 +244,20 @@ public sealed class MeasurementForm : Form
     private void ConfirmReset()
     {
         if (_recorder.Tracks.Count == 0) return;
-        var answer = MessageBox.Show(this, "記録した軌跡をすべて消します。よろしいですか?", Text,
-            MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
-        if (answer == DialogResult.OK)
+        if (_recorder.HasUnsavedData)
         {
-            _recorder.Reset();
+            // 未保存なら、消す前に保存する道を出す。
+            var answer = MessageBox.Show(this, "保存していない記録があります。消す前に保存しますか?", Text,
+                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
+            if (answer == DialogResult.Cancel || (answer == DialogResult.Yes && !SaveWithDialog())) return;
         }
+        else if (MessageBox.Show(this, "記録した軌跡をすべて消します。よろしいですか?", Text,
+            MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+        {
+            return;
+        }
+        _recorder.Reset();
+        _view.Invalidate();
     }
 
     private void ApplySelection()
@@ -211,6 +272,30 @@ public sealed class MeasurementForm : Form
 
     private void Tick()
     {
+        try
+        {
+            ReadAndRecord();
+        }
+        catch (Exception e)
+        {
+            // OpenVR からの想定外の例外で常駐アプリごと落ちないよう、切断して再接続に任せる。
+            _error = $"エラー: {e.Message}";
+            _reader.Disconnect(_error);
+            _recorder.BreakSegments();
+            _latest = [];
+        }
+
+        UpdateStatus();
+        var now = _clock.Elapsed;
+        if (now - _lastRepaint >= TimeSpan.FromMilliseconds(RepaintIntervalMs))
+        {
+            _lastRepaint = now;
+            _view.Invalidate();
+        }
+    }
+
+    private void ReadAndRecord()
+    {
         if (!_reader.IsConnected)
         {
             if (_lastConnectAttempt is { } last && _clock.Elapsed - last < TimeSpan.FromMilliseconds(ReconnectIntervalMs))
@@ -221,27 +306,36 @@ public sealed class MeasurementForm : Form
             if (!_reader.TryConnect())
             {
                 _latest = [];
-                UpdateStatus();
-                _view.Invalidate();
                 return;
             }
+            _error = "";
         }
 
         var devices = _reader.Read();
-        _latest = devices ?? [];
-        if (devices is not null)
+        if (devices is null)
         {
-            if (_reader.PlayAreaChanged)
-            {
-                _playArea = _reader.ReadPlayArea();
-            }
-            var now = _clock.Elapsed;
-            _recorder.Add(devices.Select(d => d.ToSample(now)));
-            RegisterDevices(devices);
+            // 切断した。再接続後の最初の点と、切断前の最後の点を線でつながない。
+            _latest = [];
+            _recorder.BreakSegments();
+            return;
         }
 
-        UpdateStatus();
-        _view.Invalidate();
+        _latest = devices;
+        if (_reader.PlayAreaChanged)
+        {
+            _playArea = _reader.ReadPlayArea();
+        }
+        var wasRecording = _recorder.IsRecording;
+        var now = _clock.Elapsed;
+        _recorder.Add(devices.Select(d => d.ToSample(now)));
+        RegisterDevices(devices);
+
+        if (wasRecording && _recorder.IsLogFull)
+        {
+            _startStop.Text = "記録開始";
+            BeginInvoke(() => MessageBox.Show(this, "記録が上限に達したので、記録を止めました。保存してからリセットしてください。", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information));
+        }
     }
 
     /// <summary>初めて見た機器に色と表示名を割り当て、記録対象の一覧に加える。</summary>
@@ -264,7 +358,7 @@ public sealed class MeasurementForm : Form
         var lines = new List<string>();
         if (!_reader.IsConnected)
         {
-            lines.Add($"{_reader.LastError}");
+            lines.Add(_reader.LastError.Length > 0 ? _reader.LastError : _error);
             lines.Add($"{ReconnectIntervalMs / 1000} 秒ごとに再接続します");
         }
         else
@@ -304,6 +398,18 @@ public sealed class MeasurementForm : Form
 
     private void Draw(Graphics g)
     {
+        try
+        {
+            DrawScene(g);
+        }
+        catch (Exception e) when (e is OverflowException or ArgumentException or OutOfMemoryException)
+        {
+            g.DrawString($"描画できませんでした: {e.Message}", Font, Brushes.Red, 8, 28);
+        }
+    }
+
+    private void DrawScene(Graphics g)
+    {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float w = _view.ClientSize.Width, h = _view.ClientSize.Height;
         if (w < 10 || h < 10) return;
@@ -325,8 +431,7 @@ public sealed class MeasurementForm : Form
             {
                 foreach (var segment in track.Segments)
                 {
-                    var pts = segment.Select(p => P(p.Position)).OfType<PointF>().ToArray();
-                    if (pts.Length >= 2) g.DrawLines(pen, pts);
+                    DrawSegment(g, pen, segment, w, h);
                 }
                 foreach (var d in track.Dropouts)
                 {
@@ -344,8 +449,7 @@ public sealed class MeasurementForm : Form
             using var pen = new Pen(ColorOf(track.Serial), 2f);
             foreach (var segment in track.Segments)
             {
-                var pts = segment.Select(p => P(p.Position)).OfType<PointF>().ToArray();
-                if (pts.Length >= 2) g.DrawLines(pen, pts);
+                DrawSegment(g, pen, segment, w, h);
             }
             using var cross = new Pen(Color.Red, 2.5f);
             foreach (var d in track.Dropouts)
@@ -388,19 +492,42 @@ public sealed class MeasurementForm : Form
         }
     }
 
+    /// <summary>
+    /// 1区間を折れ線で描く。画面上で 1 ピクセル未満しか離れていない点は省き、
+    /// 長い記録でも描く点の数が画面の大きさ程度に収まるようにする。
+    /// </summary>
+    private void DrawSegment(Graphics g, Pen pen, IReadOnlyList<TrackPoint> segment, float w, float h)
+    {
+        _pointBuffer.Clear();
+        PointF? prev = null;
+        foreach (var p in segment)
+        {
+            if (_camera.Project(p.Position, w, h) is not { } v) continue;
+            var pt = new PointF(v.X, v.Y);
+            if (prev is { } q && MathF.Abs(pt.X - q.X) < 1f && MathF.Abs(pt.Y - q.Y) < 1f) continue;
+            _pointBuffer.Add(pt);
+            prev = pt;
+        }
+        if (_pointBuffer.Count >= 2)
+        {
+            g.DrawLines(pen, _pointBuffer.ToArray());
+        }
+    }
+
     private void DrawFloor(Graphics g, Func<Vec3, PointF?> P)
     {
-        // 記録・ベースステーションが収まる範囲に、0.5 m 間隔のマス目を描く(最低 ±2 m)。
-        var xs = new List<float> { -2, 2 };
-        var zs = new List<float> { -2, 2 };
-        foreach (var bs in _recorder.BaseStations) { xs.Add(bs.Position.X); zs.Add(bs.Position.Z); }
-        foreach (var v in _playArea.Boundary.Concat(_playArea.Rect)) { xs.Add(v.X); zs.Add(v.Z); }
-        foreach (var t in _recorder.Tracks.Concat(_overlays.SelectMany(o => o.Recorder.Tracks)))
-            foreach (var s in t.Segments)
-                foreach (var p in s) { xs.Add(p.Position.X); zs.Add(p.Position.Z); }
+        // 記録・ベースステーション・プレイエリアが収まる範囲に、0.5 m 間隔のマス目を描く(最低 ±2 m、最大 ±50 m)。
+        // 範囲は記録側で逐次更新したものを使い、毎回すべての点を調べない。
+        var b = new FloorBounds(-2, 2, -2, 2);
+        if (_recorder.Bounds is { } rb) b = b.Union(rb);
+        foreach (var o in _overlays) if (o.Recorder.Bounds is { } ob) b = b.Union(ob);
+        foreach (var bs in _recorder.BaseStations) b = b.Include(bs.Position);
+        foreach (var v in _playArea.Boundary) b = b.Include(v);
+        foreach (var v in _playArea.Rect) b = b.Include(v);
 
-        float minX = MathF.Floor(xs.Min()), maxX = MathF.Ceiling(xs.Max());
-        float minZ = MathF.Floor(zs.Min()), maxZ = MathF.Ceiling(zs.Max());
+        float minX = Clamp(MathF.Floor(b.MinX)), maxX = Clamp(MathF.Ceiling(b.MaxX));
+        float minZ = Clamp(MathF.Floor(b.MinZ)), maxZ = Clamp(MathF.Ceiling(b.MaxZ));
+        static float Clamp(float v) => float.IsFinite(v) ? Math.Clamp(v, -MaxGridExtent, MaxGridExtent) : 0f;
 
         using var minor = new Pen(Color.FromArgb(225, 225, 225), 1f);
         using var major = new Pen(Color.FromArgb(185, 185, 185), 1f);
@@ -481,6 +608,9 @@ public sealed class MeasurementForm : Form
     {
         public ViewPanel()
         {
+            // ホイール操作を受け取れるよう、フォーカスを持てるようにする。
+            SetStyle(ControlStyles.Selectable, true);
+            TabStop = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         }
     }
