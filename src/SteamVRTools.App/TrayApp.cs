@@ -6,7 +6,7 @@ namespace SteamVRTools.App;
 /// <summary>トレイアイコンとウィンドウを持ち、操作を ModeSwitcher に渡す。</summary>
 public class TrayApp : ApplicationContext
 {
-    private readonly NotifyIcon _tray = new() { Icon = SystemIcons.Application, Visible = false };
+    private readonly NotifyIcon _tray = new() { Icon = AppIcon.Load(SystemInformation.SmallIconSize), Visible = false };
     private readonly MainForm _form = new();
     private readonly ModeSwitcher? _switcher;
     // 閉じたら破棄する(記録も OpenVR への接続も残さない)ので、開いている間だけ持つ。
@@ -121,7 +121,7 @@ public class TrayApp : ApplicationContext
     {
         if (_trackingForm is null)
         {
-            _trackingForm = new MeasurementForm();
+            _trackingForm = new MeasurementForm { Icon = AppIcon.Load() };
             _trackingForm.FormClosed += (_, _) =>
             {
                 _trackingForm?.Dispose();

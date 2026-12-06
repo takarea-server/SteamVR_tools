@@ -13,6 +13,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- トラッキング計測が使う openvr_api.dll は 64bit 版のみ -->
     <PlatformTarget>x64</PlatformTarget>
+    <!-- exe のアイコン(元画像は docs/images/app-icon.png) -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- トレイとウィンドウのアイコンにも使う -->
+    <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+  </ItemGroup>
 
 </Project>

@@ -15,6 +15,7 @@ public class MainForm : Form
     public MainForm()
     {
         Text = "SteamVR Tools";
+        Icon = AppIcon.Load();
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
