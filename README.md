@@ -40,7 +40,7 @@ Open it with **Open tracking check** (トラッキング計測を開く) in the 
 
 - It connects to SteamVR as a background app and never starts SteamVR itself. If SteamVR is not running it retries every 2 seconds.
 - A device is **OK** only when it is connected, its pose is valid and its tracking result is `Running_OK`. Positions while NG are never used.
-- Recording is started and stopped from this window only. Stopping keeps the paths; **Reset** (with confirmation) clears them. You can record all devices or pick some.
+- Recording is started and stopped from this window only. Stopping keeps the paths; **Reset** (with confirmation) clears them. You can record all devices or pick some, and separately choose which devices are shown (hidden devices keep recording).
 - The OK rate is shown per device and overall.
 - **Save...** writes the recording to CSV (`time_s,event,serial,kind,ok,x,y,z,fx,fy,fz`; positions are left empty while NG). **Load comparison...** overlays one or more saved CSVs as dashed lines, one colour per file. For example, record once with only base station A powered and once with only B, then load both to see which station covers where.
 - If there is unsaved data, closing the window (or quitting the app) asks whether to save first.

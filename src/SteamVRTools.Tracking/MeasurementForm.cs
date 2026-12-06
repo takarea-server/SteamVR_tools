@@ -61,7 +61,11 @@ public sealed class MeasurementForm : Form
     private readonly Button _load = new() { Text = "比較を読込...", Width = 108, Height = 30 };
     private readonly Button _clearOverlays = new() { Text = "比較を消す", Width = 108, Height = 30, Enabled = false };
     private readonly CheckBox _allDevices = new() { Text = "全部の機器を記録", Checked = true, Dock = DockStyle.Top, Height = 28 };
-    private readonly CheckedListBox _devices = new() { Dock = DockStyle.Top, Height = 110, CheckOnClick = true, Enabled = false, IntegralHeight = false };
+    private readonly CheckedListBox _devices = new() { Dock = DockStyle.Top, Height = 90, CheckOnClick = true, Enabled = false, IntegralHeight = false };
+
+    /// <summary>図に表示する機器。記録には影響しない(隠しても記録は続く)。</summary>
+    private readonly CheckedListBox _visible = new() { Dock = DockStyle.Top, Height = 90, CheckOnClick = true, IntegralHeight = false };
+    private readonly HashSet<string> _hidden = [];
     private readonly Label _status = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
     private readonly ViewPanel _view = new() { Dock = DockStyle.Fill, BackColor = Color.White };
     private Point? _dragFrom;
@@ -83,6 +87,8 @@ public sealed class MeasurementForm : Form
         side.Controls.Add(_status);
         side.Controls.Add(viewButtons);
         side.Controls.Add(new Label { Text = "視点(右ドラッグで回転、ホイールで拡大縮小)", Dock = DockStyle.Top, Height = 24 });
+        side.Controls.Add(_visible);
+        side.Controls.Add(new Label { Text = "表示する機器(記録は続きます)", Dock = DockStyle.Top, Height = 24 });
         side.Controls.Add(_devices);
         side.Controls.Add(_allDevices);
         var files = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 76, Padding = new Padding(0, 6, 0, 0) };
@@ -108,6 +114,13 @@ public sealed class MeasurementForm : Form
         };
         _allDevices.CheckedChanged += (_, _) => { _devices.Enabled = !_allDevices.Checked; ApplySelection(); };
         // ItemCheck はチェックが変わる前に呼ばれるので、変わった後に反映する。
+        _visible.ItemCheck += (_, e) =>
+        {
+            // ItemCheck の時点ではまだ変わっていないので、新しい値(e.NewValue)で決める。
+            var serial = ((DeviceItem)_visible.Items[e.Index]).Serial;
+            if (e.NewValue == CheckState.Checked) _hidden.Remove(serial); else _hidden.Add(serial);
+            _view.Invalidate();
+        };
         _devices.ItemCheck += (_, _) =>
         {
             if (IsHandleCreated && !IsDisposed) BeginInvoke(ApplySelection);
@@ -365,6 +378,7 @@ public sealed class MeasurementForm : Form
             _colors[serial] = Palette[_colors.Count % Palette.Length];
             _labels[serial] = $"{KindName(d.Kind)} {d.Model}".Trim();
             _devices.Items.Add(new DeviceItem(serial, _labels[serial]), true);
+            _visible.Items.Add(new DeviceItem(serial, _labels[serial]), true);
         }
     }
 
@@ -449,6 +463,7 @@ public sealed class MeasurementForm : Form
             using var cross = new Pen(overlay.Color, 2f);
             foreach (var track in overlay.Recorder.Tracks)
             {
+                if (_hidden.Contains(track.Serial)) continue;
                 foreach (var segment in track.Segments)
                 {
                     DrawSegment(g, pen, segment, w, h);
@@ -466,6 +481,7 @@ public sealed class MeasurementForm : Form
 
         foreach (var track in _recorder.Tracks)
         {
+            if (_hidden.Contains(track.Serial)) continue;
             using var pen = new Pen(ColorOf(track.Serial), 2f);
             foreach (var segment in track.Segments)
             {
@@ -485,7 +501,7 @@ public sealed class MeasurementForm : Form
         // 今の位置。NG の間の座標は信用できないので描かない。
         foreach (var d in _latest)
         {
-            if (d.Kind == DeviceKind.BaseStation || !d.Ok) continue;
+            if (d.Kind == DeviceKind.BaseStation || !d.Ok || _hidden.Contains(d.Serial)) continue;
             var serial = d.ToSample(TimeSpan.Zero).Serial;
             var floor = P(d.Position with { Y = 0 });
             if (P(d.Position) is not { } c) continue;
@@ -503,7 +519,7 @@ public sealed class MeasurementForm : Form
         }
 
         // 今 NG の機器は名前を赤で出す(位置は最後に正常だった場所に × が付く)。
-        var ng = _latest.Where(d => d.Kind != DeviceKind.BaseStation && !d.Ok)
+        var ng = _latest.Where(d => d.Kind != DeviceKind.BaseStation && !d.Ok && !_hidden.Contains(d.Serial))
             .Select(d => LabelOf(d.ToSample(TimeSpan.Zero).Serial)).ToList();
         if (ng.Count > 0)
         {
