@@ -1,7 +1,7 @@
 using System.Text;
 using Valve.VR;
 
-namespace SteamVRTools.TrackingCheck;
+namespace SteamVRTools.Tracking;
 
 /// <summary>1台分の機器の状態。</summary>
 public sealed record DeviceSnapshot(

@@ -26,16 +26,14 @@ Settings and backups are stored under `%APPDATA%\SteamVRTools\`.
 
 ## Tracking check (work in progress)
 
-`src/SteamVRTools.TrackingCheck` is a separate window that lists every tracked device with its position and tracking state, refreshed 10 times a second. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
+`src/SteamVRTools.Tracking` is a separate window that lists every tracked device with its position and tracking state, refreshed 10 times a second. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
 
-```
-dotnet run --project src/SteamVRTools.TrackingCheck
-```
+Open it with **Open tracking check** (トラッキング計測を開く) in the main window or the tray menu. Closing it disconnects from SteamVR and discards everything.
 
 - It connects to SteamVR as a background app and never starts SteamVR itself. If SteamVR is not running it retries every 2 seconds.
 - A device is **OK** only when it is connected, its pose is valid and its tracking result is `Running_OK`. Coordinates shown in brackets are not trustworthy.
 - The last column shows how long the current OK/NG state has lasted, so you can time how quickly covering a device turns it NG.
-- It uses Valve's OpenVR v2.15.6 (`openvr_api.cs` and the 64-bit `openvr_api.dll`, BSD-3-Clause), stored in `src/SteamVRTools.TrackingCheck/OpenVR/`.
+- It uses Valve's OpenVR v2.15.6 (`openvr_api.cs` and the 64-bit `openvr_api.dll`, BSD-3-Clause), stored in `src/SteamVRTools.Tracking/OpenVR/`. Because of that DLL the app is built as x64 only.
 
 ## Status
 

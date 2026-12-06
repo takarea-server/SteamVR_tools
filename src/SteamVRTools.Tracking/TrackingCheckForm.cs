@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Valve.VR;
 
-namespace SteamVRTools.TrackingCheck;
+namespace SteamVRTools.Tracking;
 
 /// <summary>
 /// 全機器の位置と追跡状態を一覧表示し続ける確認用ウィンドウ。
@@ -24,6 +24,7 @@ public sealed class TrackingCheckForm : Form
     public TrackingCheckForm()
     {
         Text = "トラッキング確認 (SteamVR Tools)";
+        StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1000, 360);
         Font = new Font("Yu Gothic UI", 10f);
 

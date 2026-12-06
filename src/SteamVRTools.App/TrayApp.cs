@@ -1,4 +1,5 @@
 using SteamVRTools.Core;
+using SteamVRTools.Tracking;
 
 namespace SteamVRTools.App;
 
@@ -8,6 +9,8 @@ public class TrayApp : ApplicationContext
     private readonly NotifyIcon _tray = new() { Icon = SystemIcons.Application, Visible = false };
     private readonly MainForm _form = new();
     private readonly ModeSwitcher? _switcher;
+    // 閉じたら破棄する(記録も OpenVR への接続も残さない)ので、開いている間だけ持つ。
+    private TrackingCheckForm? _trackingForm;
     private bool _busy;
 
     public TrayApp()
@@ -32,6 +35,7 @@ public class TrayApp : ApplicationContext
         menu.Items.Add("Lighthouse モード", null, async (_, _) => await SwitchAsync(Mode.Lighthouse));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("ウィンドウを開く", null, (_, _) => ShowWindow());
+        menu.Items.Add("トラッキング計測を開く", null, (_, _) => ShowTracking());
         menu.Items.Add("終了", null, (_, _) => Quit());
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowWindow();
@@ -39,6 +43,7 @@ public class TrayApp : ApplicationContext
 
         _form.PicoRequested += async () => await SwitchAsync(Mode.Pico);
         _form.LighthouseRequested += async () => await SwitchAsync(Mode.Lighthouse);
+        _form.TrackingRequested += ShowTracking;
         _form.VisibleChanged += (_, _) => { if (_form.Visible) Refresh(); };
         // ×ボタンはトレイに格納するだけ。終了はトレイメニューの「終了」から。
         _form.FormClosing += (_, e) =>
@@ -110,6 +115,22 @@ public class TrayApp : ApplicationContext
         _form.Show();
         _form.WindowState = FormWindowState.Normal;
         _form.Activate();
+    }
+
+    private void ShowTracking()
+    {
+        if (_trackingForm is null)
+        {
+            _trackingForm = new TrackingCheckForm();
+            _trackingForm.FormClosed += (_, _) =>
+            {
+                _trackingForm?.Dispose();
+                _trackingForm = null;
+            };
+            _trackingForm.Show();
+        }
+        _trackingForm.WindowState = FormWindowState.Normal;
+        _trackingForm.Activate();
     }
 
     private async Task SwitchAsync(Mode target)
@@ -184,6 +205,7 @@ public class TrayApp : ApplicationContext
 
         _tray.Visible = false;
         _tray.Dispose();
+        _trackingForm?.Close();
         _form.Dispose();
         ExitThread();
     }
