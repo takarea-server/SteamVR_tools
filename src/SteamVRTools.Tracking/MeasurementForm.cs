@@ -34,6 +34,7 @@ public sealed class MeasurementForm : Form
     private TimeSpan? _lastConnectAttempt;
     private TimeSpan _lastRepaint;
     private string _error = "";
+    private bool _loading;
     private readonly Font _font = new("Yu Gothic UI", 10f);
 
     /// <summary>軌跡を画面座標にしたものを入れる使い回しの入れ物(毎回の確保を避ける)。</summary>
@@ -172,38 +173,51 @@ public sealed class MeasurementForm : Form
         }
     }
 
-    private void LoadOverlays()
+    /// <summary>
+    /// 比較用の CSV を読み込む。大きなファイルでも画面(とトレイの操作)が止まらないよう、別スレッドで読む。
+    /// </summary>
+    private async void LoadOverlays()
     {
         using var dialog = new OpenFileDialog { Filter = "CSV ファイル (*.csv)|*.csv", Multiselect = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        UseWaitCursor = true;
+
+        _load.Enabled = false;
+        _loading = true;
+        var minDistance = _recorder.MinPointDistance;
         try
         {
-            LoadFiles(dialog.FileNames);
+            foreach (var path in dialog.FileNames)
+            {
+                TrackingRecorder? rec = null;
+                string? error = null;
+                try
+                {
+                    // 比較用は再保存しないので、生ログは持たない(メモリ節約)。
+                    rec = await Task.Run(() => TrackingCsv.Load(path, minDistance, keepLog: false));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OutOfMemoryException)
+                {
+                    error = e is OutOfMemoryException ? "メモリが足りません。" : e.Message;
+                }
+
+                // 読み込み中にウィンドウが閉じられていたら、結果は捨てる。
+                if (IsDisposed) return;
+                if (rec is not null)
+                {
+                    _overlays.Add(new Overlay(Path.GetFileNameWithoutExtension(path), rec, OverlayPalette[_overlays.Count % OverlayPalette.Length]));
+                    _clearOverlays.Enabled = true;
+                    _view.Invalidate();
+                }
+                else
+                {
+                    MessageBox.Show(this, $"{Path.GetFileName(path)} を読み込めませんでした。\n{error}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
         }
         finally
         {
-            UseWaitCursor = false;
-        }
-        _clearOverlays.Enabled = _overlays.Count > 0;
-        _view.Invalidate();
-    }
-
-    private void LoadFiles(IEnumerable<string> paths)
-    {
-        foreach (var path in paths)
-        {
-            try
-            {
-                // 比較用は再保存しないので、生ログは持たない(メモリ節約)。
-                var rec = TrackingCsv.Load(path, _recorder.MinPointDistance, keepLog: false);
-                _overlays.Add(new Overlay(Path.GetFileNameWithoutExtension(path), rec, OverlayPalette[_overlays.Count % OverlayPalette.Length]));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OutOfMemoryException)
-            {
-                var reason = e is OutOfMemoryException ? "メモリが足りません。" : e.Message;
-                MessageBox.Show(this, $"{Path.GetFileName(path)} を読み込めませんでした。\n{reason}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+            _loading = false;
+            if (!IsDisposed) _load.Enabled = true;
         }
     }
 
@@ -285,11 +299,12 @@ public sealed class MeasurementForm : Form
             _latest = [];
         }
 
-        UpdateStatus();
+        // 左の欄と図の描き直しは、読み取りより粗い間隔(約30回/秒)にまとめる。
         var now = _clock.Elapsed;
         if (now - _lastRepaint >= TimeSpan.FromMilliseconds(RepaintIntervalMs))
         {
             _lastRepaint = now;
+            UpdateStatus();
             _view.Invalidate();
         }
     }
@@ -369,6 +384,11 @@ public sealed class MeasurementForm : Form
         if (_reader.IsConnected)
         {
             lines.Add(_playArea.IsEmpty ? "プレイエリア: 取得できません(範囲は自動)" : "プレイエリア: 青線で表示");
+        }
+
+        if (_loading)
+        {
+            lines.Add("比較用の記録を読み込み中...");
         }
 
         lines.Add("");

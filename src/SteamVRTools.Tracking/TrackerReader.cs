@@ -45,9 +45,12 @@ public sealed class TrackerReader : IDisposable
     /// <summary>機器の種類・モデル・シリアルは毎回読むと重いので、番号ごとに覚えておく。</summary>
     private readonly Dictionary<uint, (ETrackedDeviceClass Class, string Model, string Serial)> _info = [];
 
-    /// <summary>機器が1台も見えなくなってからの時間を測る(SteamVR が通知なしに落ちたときの検出用)。</summary>
-    private long? _noDevicesSince;
-    private const long NoDevicesTimeoutMs = 5000;
+    /// <summary>
+    /// SteamVR が通知なしに落ちたときの検出用。本体(vrserver)のプロセスが動いているかを時々確かめる。
+    /// 機器の数では判断しない(機器が1台もない構成でも正常に動いていることがあるため)。
+    /// </summary>
+    private long _lastServerCheck;
+    private const long ServerCheckIntervalMs = 2000;
 
     public bool IsConnected => _system is not null;
 
@@ -94,7 +97,7 @@ public sealed class TrackerReader : IDisposable
         LastError = "";
         PlayAreaChanged = true;
         _info.Clear();
-        _noDevicesSince = null;
+        _lastServerCheck = Environment.TickCount64;
         return true;
     }
 
@@ -164,20 +167,16 @@ public sealed class TrackerReader : IDisposable
                 new Vec3(-m.m2, -m.m6, -m.m10)));
         }
 
-        // SteamVR が落ちると通知なしで全機器が消える。しばらく続いたら切断して再接続に任せる。
-        if (list.Count == 0)
+        // SteamVR が落ちると終了の通知が来ない。本体のプロセスがなくなっていたら切断して再接続に任せる。
+        var now = Environment.TickCount64;
+        if (now - _lastServerCheck >= ServerCheckIntervalMs)
         {
-            var now = Environment.TickCount64;
-            _noDevicesSince ??= now;
-            if (now - _noDevicesSince > NoDevicesTimeoutMs)
+            _lastServerCheck = now;
+            if (!IsServerRunning())
             {
                 Disconnect("SteamVR から応答がありません");
                 return null;
             }
-        }
-        else
-        {
-            _noDevicesSince = null;
         }
         return list;
     }
@@ -233,6 +232,13 @@ public sealed class TrackerReader : IDisposable
         return error == ETrackedPropertyError.TrackedProp_Success ? sb.ToString() : "";
     }
 
+    private static bool IsServerRunning()
+    {
+        var processes = System.Diagnostics.Process.GetProcessesByName("vrserver");
+        foreach (var p in processes) p.Dispose();
+        return processes.Length > 0;
+    }
+
     /// <summary>接続を切る。理由は LastError に残す。次の TryConnect でつなぎ直せる。</summary>
     public void Disconnect(string reason)
     {
@@ -250,7 +256,6 @@ public sealed class TrackerReader : IDisposable
         }
         LastError = reason;
         _info.Clear();
-        _noDevicesSince = null;
     }
 
     public void Dispose() => Disconnect("");
