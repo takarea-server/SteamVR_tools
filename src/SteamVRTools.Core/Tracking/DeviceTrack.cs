@@ -12,10 +12,13 @@ public sealed class DeviceTrack
     private Vec3? _lastGood;
     private bool _inDropout;
 
-    public DeviceTrack(string serial, DeviceKind kind)
+    private readonly float _minPointDistance;
+
+    public DeviceTrack(string serial, DeviceKind kind, float minPointDistance = 0f)
     {
         Serial = serial;
         Kind = kind;
+        _minPointDistance = minPointDistance;
     }
 
     public string Serial { get; }
@@ -40,7 +43,11 @@ public sealed class DeviceTrack
                 _current = [];
                 _segments.Add(_current);
             }
-            _current.Add(new TrackPoint(sample.Time, sample.Position));
+            // 描画を軽くするため、直前の点からほとんど動いていない点は軌跡に加えない(OK率には数える)。
+            if (_current.Count == 0 || Distance(_current[^1].Position, sample.Position) >= _minPointDistance)
+            {
+                _current.Add(new TrackPoint(sample.Time, sample.Position));
+            }
             _lastGood = sample.Position;
             return;
         }
@@ -51,6 +58,12 @@ public sealed class DeviceTrack
             _dropouts.Add(new Dropout(sample.Time, last));
         }
         _inDropout = true;
+    }
+
+    private static float Distance(Vec3 a, Vec3 b)
+    {
+        float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+        return MathF.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /// <summary>次の OK から新しい区間を始める(停止したときに呼ぶ)。</summary>

@@ -10,7 +10,7 @@ public class TrayApp : ApplicationContext
     private readonly MainForm _form = new();
     private readonly ModeSwitcher? _switcher;
     // 閉じたら破棄する(記録も OpenVR への接続も残さない)ので、開いている間だけ持つ。
-    private TrackingCheckForm? _trackingForm;
+    private MeasurementForm? _trackingForm;
     private bool _busy;
 
     public TrayApp()
@@ -121,7 +121,7 @@ public class TrayApp : ApplicationContext
     {
         if (_trackingForm is null)
         {
-            _trackingForm = new TrackingCheckForm();
+            _trackingForm = new MeasurementForm();
             _trackingForm.FormClosed += (_, _) =>
             {
                 _trackingForm?.Dispose();

@@ -12,6 +12,9 @@ public sealed class TrackingRecorder
 
     public bool IsRecording { get; private set; }
 
+    /// <summary>軌跡に加える点どうしの最小距離(メートル)。これより近い点は描画用には捨てる。</summary>
+    public float MinPointDistance { get; init; }
+
     /// <summary>最後に保存してから記録が増えたか。</summary>
     public bool HasUnsavedData { get; private set; }
 
@@ -74,7 +77,7 @@ public sealed class TrackingRecorder
 
             if (!_tracks.TryGetValue(s.Serial, out var track))
             {
-                track = new DeviceTrack(s.Serial, s.Kind);
+                track = new DeviceTrack(s.Serial, s.Kind, MinPointDistance);
                 _tracks.Add(s.Serial, track);
             }
             track.Add(s);

@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\SteamVRTools.Core\SteamVRTools.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Valve 公式 OpenVR v2.15.6 (https://github.com/ValveSoftware/openvr) -->
     <None Include="OpenVR\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

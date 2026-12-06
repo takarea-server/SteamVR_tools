@@ -1,4 +1,5 @@
 using System.Text;
+using SteamVRTools.Core.Tracking;
 using Valve.VR;
 
 namespace SteamVRTools.Tracking;
@@ -12,9 +13,25 @@ public sealed record DeviceSnapshot(
     bool Connected,
     bool PoseValid,
     ETrackingResult Result,
-    float X,
-    float Y,
-    float Z);
+    Vec3 Position,
+    Vec3 Forward)
+{
+    /// <summary>接続済みで、姿勢が有効で、追跡状態が Running_OK のものだけを OK とする。</summary>
+    public bool Ok => Connected && PoseValid && Result == ETrackingResult.Running_OK;
+
+    public DeviceKind Kind => DeviceClass switch
+    {
+        ETrackedDeviceClass.HMD => DeviceKind.Hmd,
+        ETrackedDeviceClass.Controller => DeviceKind.Controller,
+        ETrackedDeviceClass.GenericTracker => DeviceKind.Tracker,
+        ETrackedDeviceClass.TrackingReference => DeviceKind.BaseStation,
+        _ => DeviceKind.Other,
+    };
+
+    /// <summary>記録用の形に変換する。シリアルが取れない機器は番号で代用する。</summary>
+    public TrackingSample ToSample(TimeSpan time) =>
+        new(time, Serial.Length > 0 ? Serial : $"#{Index}", Kind, Ok, Position, Forward);
+}
 
 /// <summary>
 /// OpenVR にバックグラウンドアプリとして接続し、全機器の姿勢と追跡状態を読む。
@@ -106,7 +123,9 @@ public sealed class TrackerReader : IDisposable
                 pose.bDeviceIsConnected,
                 pose.bPoseIsValid,
                 pose.eTrackingResult,
-                m.m3, m.m7, m.m11));
+                new Vec3(m.m3, m.m7, m.m11),
+                // 機器の -Z 軸を正面とみなす(ベースステーションの向きの表示に使う。実機での向きは未確認)。
+                new Vec3(-m.m2, -m.m6, -m.m10)));
         }
         return list;
     }

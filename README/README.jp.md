@@ -26,13 +26,14 @@ dotnet run --project src/SteamVRTools.App
 
 ## トラッキング確認(作業中)
 
-`src/SteamVRTools.Tracking` は、全機器の位置と追跡状態を1秒に10回更新して一覧表示する別ウィンドウです。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。
+`src/SteamVRTools.Tracking` は計測用の別ウィンドウです。歩いた軌跡(機器ごとに色分け)、追跡が切れた場所の赤い×(最後に正常だった位置)、ベースステーションの位置と向きを3Dで描きます。ドラッグで回転、ホイールで拡大縮小、「斜め」「真上」「真横」ボタンで視点を切り替えます。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。
 
 メインウィンドウまたはトレイメニューの「トラッキング計測を開く」で開きます。閉じるとSteamVRとの接続を切り、記録もすべて破棄します。
 
 - SteamVRにバックグラウンドアプリとして接続します。SteamVRを自分から起動することはありません。起動していなければ2秒ごとに再接続を試みます。
-- 接続済み・姿勢が有効・追跡状態が `Running_OK` のときだけ **OK** です。括弧付きの座標は信用できない値です。
-- 最後の列は今のOK/NGが何秒続いているかです。機器を覆ってからNGになるまでの時間を測れます。
+- 接続済み・姿勢が有効・追跡状態が `Running_OK` のときだけ **OK** です。NGの間の座標は使いません。
+- 記録の開始・停止はこのウィンドウからだけ行います。停止しても軌跡は残り、「リセット」(確認あり)で消えます。記録する機器は全部か選択かを選べます。
+- OK率は機器ごとと全体で表示します。
 - Valve公式のOpenVR v2.15.6(`openvr_api.cs` と64bit版 `openvr_api.dll`、BSD-3-Clause)を `src/SteamVRTools.Tracking/OpenVR/` に置いています。このDLLのため、アプリは64bit版のみです。
 
 ## 状況

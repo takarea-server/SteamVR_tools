@@ -190,3 +190,35 @@ public class TrackingRecorderTests
         Assert.False(r.HasUnsavedData);
     }
 }
+
+public class TrackingRecorderThinningTests
+{
+    private static TrackingSample Ok(float x) =>
+        new(TimeSpan.Zero, "L", DeviceKind.Controller, true, new Vec3(x, 0, 0), Vec3.Zero);
+
+    [Fact]
+    public void PointsCloserThanMinDistance_AreSkipped_ButStillCounted()
+    {
+        var r = new TrackingRecorder { MinPointDistance = 0.01f };
+        r.Start();
+        r.Add([Ok(0f)]);
+        r.Add([Ok(0.005f)]);
+        r.Add([Ok(0.02f)]);
+
+        var track = Assert.Single(r.Tracks);
+        Assert.Equal([0f, 0.02f], Assert.Single(track.Segments).Select(p => p.Position.X));
+        Assert.Equal(3, track.TotalSamples);
+    }
+
+    [Fact]
+    public void Dropout_UsesLatestGoodPosition_EvenIfThatPointWasThinned()
+    {
+        var r = new TrackingRecorder { MinPointDistance = 0.01f };
+        r.Start();
+        r.Add([Ok(0f)]);
+        r.Add([Ok(0.005f)]);
+        r.Add([new TrackingSample(TimeSpan.Zero, "L", DeviceKind.Controller, false, Vec3.Zero, Vec3.Zero)]);
+
+        Assert.Equal(0.005f, Assert.Single(Assert.Single(r.Tracks).Dropouts).Position.X);
+    }
+}
