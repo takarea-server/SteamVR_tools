@@ -1,0 +1,84 @@
+namespace SteamVRTools.Core.Tracking;
+
+/// <summary>
+/// 読み取り結果を受け取り、機器ごとの軌跡・途切れた場所・OK率を貯める。
+/// 停止しても記録は残り、Reset するまで消えない。再開すると同じ軌跡に描き足す。
+/// </summary>
+public sealed class TrackingRecorder
+{
+    private readonly Dictionary<string, DeviceTrack> _tracks = [];
+    private readonly Dictionary<string, BaseStationPose> _baseStations = [];
+    private HashSet<string>? _selected;
+
+    public bool IsRecording { get; private set; }
+
+    /// <summary>最後に保存してから記録が増えたか。</summary>
+    public bool HasUnsavedData { get; private set; }
+
+    public IReadOnlyCollection<DeviceTrack> Tracks => _tracks.Values;
+    public IReadOnlyCollection<BaseStationPose> BaseStations => _baseStations.Values;
+
+    /// <summary>記録中の全機器を合わせた OK 率。サンプルがなければ null。</summary>
+    public double? OkRate
+    {
+        get
+        {
+            var total = _tracks.Values.Sum(t => t.TotalSamples);
+            return total == 0 ? null : (double)_tracks.Values.Sum(t => t.OkSamples) / total;
+        }
+    }
+
+    public void Start() => IsRecording = true;
+
+    public void Stop()
+    {
+        IsRecording = false;
+        foreach (var track in _tracks.Values)
+        {
+            track.BreakSegment();
+        }
+    }
+
+    public void Reset()
+    {
+        _tracks.Clear();
+        HasUnsavedData = false;
+    }
+
+    public void MarkSaved() => HasUnsavedData = false;
+
+    /// <summary>指定したシリアルの機器だけを記録する。</summary>
+    public void SelectDevices(IEnumerable<string> serials) => _selected = [.. serials];
+
+    /// <summary>すべての機器を記録する(既定)。</summary>
+    public void SelectAll() => _selected = null;
+
+    /// <summary>1回分の読み取り結果を渡す。ベースステーションは記録中でなくても位置を更新する。</summary>
+    public void Add(IEnumerable<TrackingSample> samples)
+    {
+        foreach (var s in samples)
+        {
+            if (s.Kind == DeviceKind.BaseStation)
+            {
+                if (s.Ok)
+                {
+                    _baseStations[s.Serial] = new BaseStationPose(s.Serial, s.Position, s.Forward);
+                }
+                continue;
+            }
+
+            if (!IsRecording || (_selected is not null && !_selected.Contains(s.Serial)))
+            {
+                continue;
+            }
+
+            if (!_tracks.TryGetValue(s.Serial, out var track))
+            {
+                track = new DeviceTrack(s.Serial, s.Kind);
+                _tracks.Add(s.Serial, track);
+            }
+            track.Add(s);
+            HasUnsavedData = true;
+        }
+    }
+}
