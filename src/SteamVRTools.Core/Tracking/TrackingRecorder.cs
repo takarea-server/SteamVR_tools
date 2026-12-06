@@ -8,6 +8,7 @@ public sealed class TrackingRecorder
 {
     private readonly Dictionary<string, DeviceTrack> _tracks = [];
     private readonly Dictionary<string, BaseStationPose> _baseStations = [];
+    private readonly List<RecordedEvent> _log = [];
     private HashSet<string>? _selected;
 
     public bool IsRecording { get; private set; }
@@ -20,6 +21,9 @@ public sealed class TrackingRecorder
 
     public IReadOnlyCollection<DeviceTrack> Tracks => _tracks.Values;
     public IReadOnlyCollection<BaseStationPose> BaseStations => _baseStations.Values;
+
+    /// <summary>記録した順の生のサンプルと停止の印。CSV 保存に使う。</summary>
+    public IReadOnlyList<RecordedEvent> Log => _log;
 
     /// <summary>記録中の全機器を合わせた OK 率。サンプルがなければ null。</summary>
     public double? OkRate
@@ -35,6 +39,10 @@ public sealed class TrackingRecorder
 
     public void Stop()
     {
+        if (IsRecording && _log.Count > 0 && _log[^1].Sample is { } last)
+        {
+            _log.Add(new RecordedEvent(last.Time, null));
+        }
         IsRecording = false;
         foreach (var track in _tracks.Values)
         {
@@ -45,6 +53,7 @@ public sealed class TrackingRecorder
     public void Reset()
     {
         _tracks.Clear();
+        _log.Clear();
         HasUnsavedData = false;
     }
 
@@ -81,6 +90,7 @@ public sealed class TrackingRecorder
                 _tracks.Add(s.Serial, track);
             }
             track.Add(s);
+            _log.Add(new RecordedEvent(s.Time, s));
             HasUnsavedData = true;
         }
     }

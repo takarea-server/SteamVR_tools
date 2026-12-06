@@ -34,6 +34,9 @@ public readonly record struct TrackPoint(TimeSpan Time, Vec3 Position);
 /// <summary>追跡が切れた場所。Position は最後に正常だった位置。</summary>
 public readonly record struct Dropout(TimeSpan Time, Vec3 Position);
 
+/// <summary>記録の1件。Sample が null のものは「ここで記録を停止した」印。</summary>
+public sealed record RecordedEvent(TimeSpan Time, TrackingSample? Sample);
+
 /// <summary>ベースステーションの最新の位置と向き。</summary>
 public sealed record BaseStationPose(string Serial, Vec3 Position, Vec3 Forward);
 

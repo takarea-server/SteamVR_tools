@@ -33,8 +33,20 @@ public sealed class MeasurementForm : Form
     private readonly Dictionary<string, Color> _colors = [];
     private readonly Dictionary<string, string> _labels = [];
 
+    /// <summary>比較のために読み込んだ記録。ファイルごとに1色で、点線で重ねて描く。</summary>
+    private readonly List<Overlay> _overlays = [];
+
+    private static readonly Color[] OverlayPalette =
+    [
+        Color.FromArgb(0x2c, 0xa0, 0x2c), Color.FromArgb(0xbc, 0xbd, 0x22), Color.FromArgb(0x7f, 0x7f, 0x7f),
+        Color.FromArgb(0x6b, 0x4c, 0x9a), Color.FromArgb(0xd6, 0x27, 0x28),
+    ];
+
     private readonly Button _startStop = new() { Text = "記録開始", Dock = DockStyle.Top, Height = 40 };
     private readonly Button _reset = new() { Text = "リセット", Dock = DockStyle.Top, Height = 32 };
+    private readonly Button _save = new() { Text = "保存...", Width = 108, Height = 30 };
+    private readonly Button _load = new() { Text = "比較を読込...", Width = 108, Height = 30 };
+    private readonly Button _clearOverlays = new() { Text = "比較を消す", Width = 108, Height = 30, Enabled = false };
     private readonly CheckBox _allDevices = new() { Text = "全部の機器を記録", Checked = true, Dock = DockStyle.Top, Height = 28 };
     private readonly CheckedListBox _devices = new() { Dock = DockStyle.Top, Height = 110, CheckOnClick = true, Enabled = false, IntegralHeight = false };
     private readonly Label _status = new() { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) };
@@ -60,7 +72,9 @@ public sealed class MeasurementForm : Form
         side.Controls.Add(new Label { Text = "視点(右ドラッグで回転、ホイールで拡大縮小)", Dock = DockStyle.Top, Height = 24 });
         side.Controls.Add(_devices);
         side.Controls.Add(_allDevices);
-        side.Controls.Add(new Label { Dock = DockStyle.Top, Height = 8 });
+        var files = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 76, Padding = new Padding(0, 6, 0, 0) };
+        files.Controls.AddRange([_save, _load, _clearOverlays]);
+        side.Controls.Add(files);
         side.Controls.Add(_reset);
         side.Controls.Add(new Label { Dock = DockStyle.Top, Height = 6 });
         side.Controls.Add(_startStop);
@@ -70,6 +84,10 @@ public sealed class MeasurementForm : Form
 
         _startStop.Click += (_, _) => ToggleRecording();
         _reset.Click += (_, _) => ConfirmReset();
+        _save.Click += (_, _) => SaveWithDialog();
+        _load.Click += (_, _) => LoadOverlays();
+        _clearOverlays.Click += (_, _) => { _overlays.Clear(); _clearOverlays.Enabled = false; };
+        FormClosing += (_, e) => e.Cancel = !ConfirmDiscard();
         _allDevices.CheckedChanged += (_, _) => { _devices.Enabled = !_allDevices.Checked; ApplySelection(); };
         _devices.ItemCheck += (_, _) => BeginInvoke(ApplySelection);
 
@@ -88,6 +106,66 @@ public sealed class MeasurementForm : Form
         _timer.Tick += (_, _) => Tick();
         Shown += (_, _) => _timer.Start();
         FormClosed += (_, _) => { _timer.Stop(); _reader.Dispose(); };
+    }
+
+    /// <summary>保存ダイアログを出して CSV に保存する。保存できたら true。</summary>
+    private bool SaveWithDialog()
+    {
+        if (_recorder.Log.Count == 0)
+        {
+            MessageBox.Show(this, "保存する記録がありません。", Text);
+            return false;
+        }
+        using var dialog = new SaveFileDialog
+        {
+            Filter = "CSV ファイル (*.csv)|*.csv",
+            FileName = $"tracking-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return false;
+        try
+        {
+            TrackingCsv.Save(_recorder, dialog.FileName);
+            _recorder.MarkSaved();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"保存できませんでした。\n{e.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+    }
+
+    private void LoadOverlays()
+    {
+        using var dialog = new OpenFileDialog { Filter = "CSV ファイル (*.csv)|*.csv", Multiselect = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        foreach (var path in dialog.FileNames)
+        {
+            try
+            {
+                var rec = TrackingCsv.Load(path, _recorder.MinPointDistance);
+                _overlays.Add(new Overlay(Path.GetFileNameWithoutExtension(path), rec, OverlayPalette[_overlays.Count % OverlayPalette.Length]));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+            {
+                MessageBox.Show(this, $"{Path.GetFileName(path)} を読み込めませんでした。\n{e.Message}", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+        _clearOverlays.Enabled = _overlays.Count > 0;
+    }
+
+    /// <summary>未保存の記録があれば、閉じる前に保存するか聞く。閉じてよければ true。</summary>
+    private bool ConfirmDiscard()
+    {
+        if (!_recorder.HasUnsavedData) return true;
+        var answer = MessageBox.Show(this, "保存していない記録があります。閉じる前に保存しますか?\n(閉じると記録は消えます)", Text,
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        return answer switch
+        {
+            DialogResult.Yes => SaveWithDialog(),
+            DialogResult.No => true,
+            _ => false,
+        };
     }
 
     private static Button ViewButton(string text, Action onClick)
@@ -205,6 +283,16 @@ public sealed class MeasurementForm : Form
         {
             lines.Add($"  {LabelOf(t.Serial)}: {Percent(t.OkRate)} / 途切れ {t.Dropouts.Count} 回");
         }
+        if (_overlays.Count > 0)
+        {
+            lines.Add("");
+            lines.Add("比較(点線):");
+            foreach (var o in _overlays)
+            {
+                var drops = o.Recorder.Tracks.Sum(t => t.Dropouts.Count);
+                lines.Add($"  {o.Name}: {Percent(o.Recorder.OkRate)} / 途切れ {drops} 回");
+            }
+        }
         lines.Add("");
         lines.Add("線: 機器ごとの軌跡  ×: 途切れた場所");
         lines.Add("青線: プレイエリアの境界  青点線: 中の長方形");
@@ -227,6 +315,28 @@ public sealed class MeasurementForm : Form
         foreach (var bs in _recorder.BaseStations)
         {
             DrawBaseStation(g, P, bs);
+        }
+
+        foreach (var overlay in _overlays)
+        {
+            using var pen = new Pen(Color.FromArgb(170, overlay.Color), 1.5f) { DashStyle = DashStyle.Dash };
+            using var cross = new Pen(overlay.Color, 2f);
+            foreach (var track in overlay.Recorder.Tracks)
+            {
+                foreach (var segment in track.Segments)
+                {
+                    var pts = segment.Select(p => P(p.Position)).OfType<PointF>().ToArray();
+                    if (pts.Length >= 2) g.DrawLines(pen, pts);
+                }
+                foreach (var d in track.Dropouts)
+                {
+                    if (P(d.Position) is { } c)
+                    {
+                        g.DrawLine(cross, c.X - 5, c.Y - 5, c.X + 5, c.Y + 5);
+                        g.DrawLine(cross, c.X - 5, c.Y + 5, c.X + 5, c.Y - 5);
+                    }
+                }
+            }
         }
 
         foreach (var track in _recorder.Tracks)
@@ -285,7 +395,7 @@ public sealed class MeasurementForm : Form
         var zs = new List<float> { -2, 2 };
         foreach (var bs in _recorder.BaseStations) { xs.Add(bs.Position.X); zs.Add(bs.Position.Z); }
         foreach (var v in _playArea.Boundary.Concat(_playArea.Rect)) { xs.Add(v.X); zs.Add(v.Z); }
-        foreach (var t in _recorder.Tracks)
+        foreach (var t in _recorder.Tracks.Concat(_overlays.SelectMany(o => o.Recorder.Tracks)))
             foreach (var s in t.Segments)
                 foreach (var p in s) { xs.Add(p.Position.X); zs.Add(p.Position.Z); }
 
@@ -358,6 +468,8 @@ public sealed class MeasurementForm : Form
         DeviceKind.Tracker => "トラッカー",
         _ => "機器",
     };
+
+    private sealed record Overlay(string Name, TrackingRecorder Recorder, Color Color);
 
     private sealed record DeviceItem(string Serial, string Label)
     {

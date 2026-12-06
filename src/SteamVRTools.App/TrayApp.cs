@@ -203,9 +203,15 @@ public class TrayApp : ApplicationContext
             return;
         }
 
+        // 計測ウィンドウに未保存の記録があれば先に確認する。キャンセルされたら終了しない。
+        _trackingForm?.Close();
+        if (_trackingForm is not null)
+        {
+            return;
+        }
+
         _tray.Visible = false;
         _tray.Dispose();
-        _trackingForm?.Close();
         _form.Dispose();
         ExitThread();
     }
