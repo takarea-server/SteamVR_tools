@@ -26,7 +26,7 @@ dotnet run --project src/SteamVRTools.App
 
 ## トラッキング確認(作業中)
 
-`src/SteamVRTools.Tracking` は計測用の別ウィンドウです。歩いた軌跡(機器ごとに色分け)、追跡が切れた場所の赤い×(最後に正常だった位置)、ベースステーションの位置と向きを3Dで描きます。ドラッグで回転、ホイールで拡大縮小、「斜め」「真上」「真横」ボタンで視点を切り替えます。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。
+`src/SteamVRTools.Tracking` は計測用の別ウィンドウです。歩いた軌跡(機器ごとに色分け)、追跡が切れた場所の赤い×(最後に正常だった位置)、ベースステーションの位置と向きを3Dで描きます。右ドラッグで回転、ホイールで拡大縮小、「斜め」「真上」「真横」ボタンで視点を切り替えます。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。
 
 メインウィンドウまたはトレイメニューの「トラッキング計測を開く」で開きます。閉じるとSteamVRとの接続を切り、記録もすべて破棄します。
 

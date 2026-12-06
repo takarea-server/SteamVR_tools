@@ -56,7 +56,7 @@ public sealed class MeasurementForm : Form
         // Dock=Top は後に追加したものほど上に並ぶ。
         side.Controls.Add(_status);
         side.Controls.Add(viewButtons);
-        side.Controls.Add(new Label { Text = "視点(ドラッグで回転、ホイールで拡大縮小)", Dock = DockStyle.Top, Height = 24 });
+        side.Controls.Add(new Label { Text = "視点(右ドラッグで回転、ホイールで拡大縮小)", Dock = DockStyle.Top, Height = 24 });
         side.Controls.Add(_devices);
         side.Controls.Add(_allDevices);
         side.Controls.Add(new Label { Dock = DockStyle.Top, Height = 8 });
@@ -73,12 +73,13 @@ public sealed class MeasurementForm : Form
         _devices.ItemCheck += (_, _) => BeginInvoke(ApplySelection);
 
         _view.Paint += (_, e) => Draw(e.Graphics);
-        _view.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) _dragFrom = e.Location; };
+        _view.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) _dragFrom = e.Location; };
         _view.MouseUp += (_, _) => _dragFrom = null;
         _view.MouseMove += (_, e) =>
         {
             if (_dragFrom is not { } from) return;
-            _camera.Rotate((e.X - from.X) * 0.01f, (e.Y - from.Y) * 0.01f);
+            // 右へドラッグすると図も右へ回るよう、横方向は符号を反転する。
+            _camera.Rotate(-(e.X - from.X) * 0.01f, (e.Y - from.Y) * 0.01f);
             _dragFrom = e.Location;
         };
         _view.MouseWheel += (_, e) => _camera.Zoom(e.Delta > 0 ? 0.9f : 1.1f);
