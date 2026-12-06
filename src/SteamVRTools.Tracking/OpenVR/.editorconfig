@@ -1,0 +1,3 @@
+# Valve 公式の自動生成ファイル。手を入れないので警告の対象外にする。
+[*.cs]
+generated_code = true

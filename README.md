@@ -24,6 +24,28 @@ dotnet run --project src/SteamVRTools.App
 
 Settings and backups are stored under `%APPDATA%\SteamVRTools\`.
 
+## Single exe for distribution
+
+```
+dotnet publish src/SteamVRTools.App -p:PublishProfile=win-x64
+```
+
+This writes `publish/win-x64/SteamVRTools.App.exe` (about 50 MB). The .NET runtime and `openvr_api.dll` are bundled inside, so the target PC does not need .NET installed. Upload that one file to GitHub Releases.
+
+## Tracking check (work in progress)
+
+`src/SteamVRTools.Tracking` is a separate measurement window that draws, in 3D, the path each device walked (one colour per device), a red × where tracking dropped out (at the last good position), the base stations with the direction they face, and the SteamVR play area (chaperone boundary, if Room Setup has been done). Right-drag to rotate, scroll to zoom, or use the Angled / Top / Side buttons. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
+
+Open it with **Open tracking check** (トラッキング計測を開く) in the main window or the tray menu. Closing it disconnects from SteamVR and discards everything.
+
+- It connects to SteamVR as a background app and never starts SteamVR itself. If SteamVR is not running it retries every 2 seconds.
+- A device is **OK** only when it is connected, its pose is valid and its tracking result is `Running_OK`. Positions while NG are never used.
+- Recording is started and stopped from this window only. Stopping keeps the paths; **Reset** (with confirmation) clears them. You can record all devices or pick some.
+- The OK rate is shown per device and overall.
+- **Save...** writes the recording to CSV (`time_s,event,serial,kind,ok,x,y,z,fx,fy,fz`; positions are left empty while NG). **Load comparison...** overlays one or more saved CSVs as dashed lines, one colour per file. For example, record once with only base station A powered and once with only B, then load both to see which station covers where.
+- If there is unsaved data, closing the window (or quitting the app) asks whether to save first.
+- It uses Valve's OpenVR v2.15.6 (`openvr_api.cs` and the 64-bit `openvr_api.dll`, BSD-3-Clause), stored in `src/SteamVRTools.Tracking/OpenVR/`. Because of that DLL the app is built as x64 only.
+
 ## Status
 
 First stage (mode switching) is implemented. See [docs/design.md](docs/design.md) for the design and what is still unverified (for example, whether anything besides PICO Connect needs switching for the Beyond 2e).

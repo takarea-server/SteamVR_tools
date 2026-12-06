@@ -12,6 +12,12 @@ static class Program
             return;
         }
 
+        // 画面の処理で想定外の例外が出ても、常駐アプリごと落ちないようにする。
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+            MessageBox.Show($"予期しないエラーが発生しました。\n{e.Exception.Message}", "SteamVR Tools",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayApp());
     }

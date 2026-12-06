@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/SteamVRTools.App/SteamVRTools.App.csproj" />
     <Project Path="src/SteamVRTools.Core/SteamVRTools.Core.csproj" />
+    <Project Path="src/SteamVRTools.Tracking/SteamVRTools.Tracking.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SteamVRTools.Core.Tests/SteamVRTools.Core.Tests.csproj" />
