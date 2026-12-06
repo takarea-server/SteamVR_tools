@@ -36,3 +36,13 @@ public readonly record struct Dropout(TimeSpan Time, Vec3 Position);
 
 /// <summary>ベースステーションの最新の位置と向き。</summary>
 public sealed record BaseStationPose(string Serial, Vec3 Position, Vec3 Forward);
+
+/// <summary>
+/// SteamVR のルームセットアップで決めたプレイエリア(床面、Y = 0)。
+/// Boundary は境界線(シャペロン)の頂点を順に並べたもの、Rect は中の長方形の4隅。取れなければ空。
+/// </summary>
+public sealed record PlayArea(IReadOnlyList<Vec3> Boundary, IReadOnlyList<Vec3> Rect)
+{
+    public static PlayArea None { get; } = new([], []);
+    public bool IsEmpty => Boundary.Count == 0 && Rect.Count == 0;
+}

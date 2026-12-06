@@ -44,6 +44,9 @@ public sealed class TrackerReader : IDisposable
 
     public bool IsConnected => _system is not null;
 
+    /// <summary>プレイエリアが変わった(または接続した)ので、読み直しが必要か。</summary>
+    public bool PlayAreaChanged { get; private set; }
+
     /// <summary>直近の接続失敗の理由。</summary>
     public string LastError { get; private set; } = "";
 
@@ -76,6 +79,7 @@ public sealed class TrackerReader : IDisposable
         }
 
         LastError = "";
+        PlayAreaChanged = true;
         return true;
     }
 
@@ -99,6 +103,11 @@ public sealed class TrackerReader : IDisposable
                 Disconnect();
                 LastError = "SteamVR が終了しました";
                 return null;
+            }
+            if (ev.eventType is (uint)EVREventType.VREvent_ChaperoneDataHasChanged
+                or (uint)EVREventType.VREvent_ChaperoneUniverseHasChanged)
+            {
+                PlayAreaChanged = true;
             }
         }
 
@@ -129,6 +138,49 @@ public sealed class TrackerReader : IDisposable
         }
         return list;
     }
+
+    /// <summary>
+    /// プレイエリアを読む。ルームセットアップをしていない(HMD なしなど)と取れないことがある。
+    /// 座標は立位の原点基準のはず(実機で未確認)。
+    /// </summary>
+    public PlayArea ReadPlayArea()
+    {
+        PlayAreaChanged = false;
+        if (_system is null)
+        {
+            return PlayArea.None;
+        }
+
+        var boundary = new List<Vec3>();
+        var rect = new List<Vec3>();
+        try
+        {
+            if (OpenVR.ChaperoneSetup is { } setup && setup.GetLiveCollisionBoundsInfo(out var quads))
+            {
+                // 境界の壁1枚ごとに4隅が入っている。床側の1点目を順につなぐと境界線になる。
+                boundary.AddRange(quads.Select(q => Floor(q.vCorners0)));
+            }
+
+            var r = new HmdQuad_t();
+            if (OpenVR.Chaperone is { } chaperone && chaperone.GetPlayAreaRect(ref r))
+            {
+                rect.AddRange([Floor(r.vCorners0), Floor(r.vCorners1), Floor(r.vCorners2), Floor(r.vCorners3)]);
+            }
+        }
+        catch (Exception)
+        {
+            // 取れなければ空のまま(自動の範囲で描く)。
+        }
+
+        // 全部 0 の長方形は「未設定」とみなす。
+        if (rect.All(v => v == Vec3.Zero))
+        {
+            rect.Clear();
+        }
+        return new PlayArea(boundary, rect);
+    }
+
+    private static Vec3 Floor(HmdVector3_t v) => new(v.v0, 0, v.v2);
 
     private string GetString(uint index, ETrackedDeviceProperty prop)
     {

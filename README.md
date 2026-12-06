@@ -26,7 +26,7 @@ Settings and backups are stored under `%APPDATA%\SteamVRTools\`.
 
 ## Tracking check (work in progress)
 
-`src/SteamVRTools.Tracking` is a separate measurement window that draws, in 3D, the path each device walked (one colour per device), a red × where tracking dropped out (at the last good position), and the base stations with the direction they face. Right-drag to rotate, scroll to zoom, or use the Angled / Top / Side buttons. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
+`src/SteamVRTools.Tracking` is a separate measurement window that draws, in 3D, the path each device walked (one colour per device), a red × where tracking dropped out (at the last good position), the base stations with the direction they face, and the SteamVR play area (chaperone boundary, if Room Setup has been done). Right-drag to rotate, scroll to zoom, or use the Angled / Top / Side buttons. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
 
 Open it with **Open tracking check** (トラッキング計測を開く) in the main window or the tray menu. Closing it disconnects from SteamVR and discards everything.
 

@@ -29,6 +29,7 @@ public sealed class MeasurementForm : Form
 
     /// <summary>最新の読み取り結果(記録していなくても今の位置を表示する)。</summary>
     private IReadOnlyList<DeviceSnapshot> _latest = [];
+    private PlayArea _playArea = PlayArea.None;
     private readonly Dictionary<string, Color> _colors = [];
     private readonly Dictionary<string, string> _labels = [];
 
@@ -152,6 +153,10 @@ public sealed class MeasurementForm : Form
         _latest = devices ?? [];
         if (devices is not null)
         {
+            if (_reader.PlayAreaChanged)
+            {
+                _playArea = _reader.ReadPlayArea();
+            }
             var now = _clock.Elapsed;
             _recorder.Add(devices.Select(d => d.ToSample(now)));
             RegisterDevices(devices);
@@ -189,6 +194,11 @@ public sealed class MeasurementForm : Form
             lines.Add(_recorder.IsRecording ? "● 記録中" : "停止中");
         }
 
+        if (_reader.IsConnected)
+        {
+            lines.Add(_playArea.IsEmpty ? "プレイエリア: 取得できません(範囲は自動)" : "プレイエリア: 青線で表示");
+        }
+
         lines.Add("");
         lines.Add($"OK 率(全体): {Percent(_recorder.OkRate)}");
         foreach (var t in _recorder.Tracks)
@@ -197,6 +207,7 @@ public sealed class MeasurementForm : Form
         }
         lines.Add("");
         lines.Add("線: 機器ごとの軌跡  ×: 途切れた場所");
+        lines.Add("青線: プレイエリアの境界  青点線: 中の長方形");
         lines.Add("○: いまの位置 (NG の機器は左上に赤字)");
 
         var text = string.Join(Environment.NewLine, lines);
@@ -273,6 +284,7 @@ public sealed class MeasurementForm : Form
         var xs = new List<float> { -2, 2 };
         var zs = new List<float> { -2, 2 };
         foreach (var bs in _recorder.BaseStations) { xs.Add(bs.Position.X); zs.Add(bs.Position.Z); }
+        foreach (var v in _playArea.Boundary.Concat(_playArea.Rect)) { xs.Add(v.X); zs.Add(v.Z); }
         foreach (var t in _recorder.Tracks)
             foreach (var s in t.Segments)
                 foreach (var p in s) { xs.Add(p.Position.X); zs.Add(p.Position.Z); }
@@ -290,6 +302,12 @@ public sealed class MeasurementForm : Form
         {
             Line(g, MathF.Abs(z % 1) < 0.01f ? major : minor, P(new Vec3(minX, 0, z)), P(new Vec3(maxX, 0, z)));
         }
+
+        // プレイエリア: 境界線(シャペロン)を青の実線、中の長方形を青の点線で描く。
+        using var boundaryPen = new Pen(Color.RoyalBlue, 2f);
+        DrawLoop(g, boundaryPen, _playArea.Boundary, P);
+        using var rectPen = new Pen(Color.FromArgb(150, Color.RoyalBlue), 1.5f) { DashStyle = DashStyle.Dash };
+        DrawLoop(g, rectPen, _playArea.Rect, P);
 
         // 原点に小さな軸(X 赤、Z 青)を描き、向きを分かるようにする。
         using var axisX = new Pen(Color.IndianRed, 2f);
@@ -314,6 +332,14 @@ public sealed class MeasurementForm : Form
         g.FillRectangle(Brushes.DimGray, c.X - 7, c.Y - 5, 14, 10);
         var name = bs.Serial.Length > 4 ? bs.Serial[^4..] : bs.Serial;
         g.DrawString(name, Font, Brushes.DimGray, c.X + 9, c.Y - 8);
+    }
+
+    private static void DrawLoop(Graphics g, Pen pen, IReadOnlyList<Vec3> points, Func<Vec3, PointF?> P)
+    {
+        for (int i = 0; i < points.Count && points.Count >= 2; i++)
+        {
+            Line(g, pen, P(points[i]), P(points[(i + 1) % points.Count]));
+        }
     }
 
     private static void Line(Graphics g, Pen pen, PointF? a, PointF? b)
