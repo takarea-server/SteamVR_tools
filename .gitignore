@@ -5,3 +5,6 @@ docs/private/
 bin/
 obj/
 *.user
+
+# dotnet publish の出力
+publish/

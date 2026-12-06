@@ -24,6 +24,14 @@ dotnet run --project src/SteamVRTools.App
 
 設定とバックアップは `%APPDATA%\SteamVRTools\` に保存されます。
 
+## 配布用の単体exe
+
+```
+dotnet publish src/SteamVRTools.App -p:PublishProfile=win-x64
+```
+
+`publish/win-x64/SteamVRTools.App.exe`(約50 MB)ができます。.NETランタイムと `openvr_api.dll` を中に含むので、配布先のPCに.NETを入れる必要はありません。このファイル1つをGitHubのReleasesに置きます。
+
 ## トラッキング確認(作業中)
 
 `src/SteamVRTools.Tracking` は計測用の別ウィンドウです。歩いた軌跡(機器ごとに色分け)、追跡が切れた場所の赤い×(最後に正常だった位置)、ベースステーションの位置と向き、SteamVRのプレイエリア(ルームセットアップ済みならシャペロンの境界)を3Dで描きます。右ドラッグで回転、ホイールで拡大縮小、「斜め」「真上」「真横」ボタンで視点を切り替えます。[issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3)(部屋のどこでLighthouseの追跡が効くかを調べるツール)の最初の段階です。

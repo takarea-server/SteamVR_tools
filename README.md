@@ -24,6 +24,14 @@ dotnet run --project src/SteamVRTools.App
 
 Settings and backups are stored under `%APPDATA%\SteamVRTools\`.
 
+## Single exe for distribution
+
+```
+dotnet publish src/SteamVRTools.App -p:PublishProfile=win-x64
+```
+
+This writes `publish/win-x64/SteamVRTools.App.exe` (about 50 MB). The .NET runtime and `openvr_api.dll` are bundled inside, so the target PC does not need .NET installed. Upload that one file to GitHub Releases.
+
 ## Tracking check (work in progress)
 
 `src/SteamVRTools.Tracking` is a separate measurement window that draws, in 3D, the path each device walked (one colour per device), a red × where tracking dropped out (at the last good position), the base stations with the direction they face, and the SteamVR play area (chaperone boundary, if Room Setup has been done). Right-drag to rotate, scroll to zoom, or use the Angled / Top / Side buttons. It is the first step of [issue #3](https://github.com/takarea-server/SteamVR_tools/issues/3) (a map of where Lighthouse tracking works in the room).
