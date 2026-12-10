@@ -50,7 +50,8 @@ Open it with **Open tracking check** (トラッキング計測を開く) in the 
 
 - The app has a **Credits** window (the "クレジット" button in the main window, or the tray menu). It shows the MIT license, the third-party notices and the trademark notice.
 - The full text of all third-party license notices is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). It is also embedded in the exe and shown in the Credits window.
-- Bundled components: OpenVR (Valve Corporation, BSD-3-Clause) and the .NET runtime (MIT, .NET Foundation and Contributors).
+- Bundled components: OpenVR (Valve Corporation, BSD-3-Clause) and the .NET runtime (MIT, .NET Foundation and Contributors), plus the other third-party components listed in the .NET notices.
+- When you publish a release, attach `THIRD_PARTY_NOTICES.txt` next to the exe, so the notices are also delivered as a separate file.
 - SteamVR, PICO, and Bigscreen Beyond are trademarks of their respective owners. SteamVR Tools is an unofficial tool.
 
 ## Status

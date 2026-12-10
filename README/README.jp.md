@@ -50,7 +50,8 @@ dotnet publish src/SteamVRTools.App -p:PublishProfile=win-x64
 
 - アプリには **クレジット** ウィンドウがあります(メイン画面の「クレジット」ボタン、またはトレイのメニュー)。MITライセンス、サードパーティ製品の表記、商標の表記を表示します。
 - サードパーティ製品のライセンス全文は [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt) にあります。同じ内容を exe に埋め込んであり、クレジットウィンドウにも表示します。
-- 同梱しているもの: OpenVR(Valve Corporation、BSD-3-Clause)と .NET ランタイム(MIT、.NET Foundation and Contributors)。
+- 同梱しているもの: OpenVR(Valve Corporation、BSD-3-Clause)と .NET ランタイム(MIT、.NET Foundation and Contributors)。そのほか .NET に含まれるサードパーティ製品も、`THIRD_PARTY_NOTICES.txt` に列挙しています。
+- リリースを作るときは、`THIRD_PARTY_NOTICES.txt` を exe と一緒に添付してください。表記を exe 以外のファイルとしても配布できます。
 - SteamVR、PICO、Bigscreen Beyond は各社の商標です。SteamVR Tools は非公式のツールです。
 
 ## 状況
