@@ -20,6 +20,8 @@
   <ItemGroup>
     <!-- トレイとウィンドウのアイコンにも使う -->
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
+    <!-- クレジット表示用。原本はリポジトリ直下の THIRD_PARTY_NOTICES.txt -->
+    <EmbeddedResource Include="..\..\THIRD_PARTY_NOTICES.txt" LogicalName="THIRD_PARTY_NOTICES.txt" />
   </ItemGroup>
 
 </Project>

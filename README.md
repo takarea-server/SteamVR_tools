@@ -46,6 +46,13 @@ Open it with **Open tracking check** (トラッキング計測を開く) in the 
 - If there is unsaved data, closing the window (or quitting the app) asks whether to save first.
 - It uses Valve's OpenVR v2.15.6 (`openvr_api.cs` and the 64-bit `openvr_api.dll`, BSD-3-Clause), stored in `src/SteamVRTools.Tracking/OpenVR/`. Because of that DLL the app is built as x64 only.
 
+## Credits and third-party notices
+
+- The app has a **Credits** window (the "クレジット" button in the main window, or the tray menu). It shows the MIT license, the third-party notices and the trademark notice.
+- The full text of all third-party license notices is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). It is also embedded in the exe and shown in the Credits window.
+- Bundled components: OpenVR (Valve Corporation, BSD-3-Clause) and the .NET runtime (MIT, .NET Foundation and Contributors).
+- SteamVR, PICO, and Bigscreen Beyond are trademarks of their respective owners. SteamVR Tools is an unofficial tool.
+
 ## Status
 
 First stage (mode switching) is implemented. See [docs/design.md](docs/design.md) for the design and what is still unverified (for example, whether anything besides PICO Connect needs switching for the Beyond 2e).

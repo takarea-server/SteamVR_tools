@@ -7,10 +7,12 @@ public class MainForm : Form
     private readonly NoFocusButton _pico = new() { Text = "Pico モード", Width = 140, Height = 40 };
     private readonly NoFocusButton _beyond = new() { Text = "Beyond モード", Width = 140, Height = 40 };
     private readonly NoFocusButton _tracking = new() { Text = "トラッキング計測を開く", Width = 300, Height = 36 };
+    private readonly NoFocusButton _credits = new() { Text = "クレジット", Width = 300, Height = 32 };
 
     public event Action? PicoRequested;
     public event Action? BeyondRequested;
     public event Action? TrackingRequested;
+    public event Action? CreditsRequested;
 
     public MainForm()
     {
@@ -19,16 +21,18 @@ public class MainForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(340, 200);
+        ClientSize = new Size(340, 236);
 
         _status.Location = new Point(20, 20);
         _pico.Location = new Point(20, 80);
         _beyond.Location = new Point(180, 80);
         _tracking.Location = new Point(20, 140);
+        _credits.Location = new Point(20, 186);
         _pico.Click += (_, _) => PicoRequested?.Invoke();
         _beyond.Click += (_, _) => BeyondRequested?.Invoke();
         _tracking.Click += (_, _) => TrackingRequested?.Invoke();
-        Controls.AddRange(new Control[] { _status, _pico, _beyond, _tracking });
+        _credits.Click += (_, _) => CreditsRequested?.Invoke();
+        Controls.AddRange(new Control[] { _status, _pico, _beyond, _tracking, _credits });
     }
 
     public void SetStatus(string text) => _status.Text = text;

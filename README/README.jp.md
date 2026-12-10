@@ -46,6 +46,13 @@ dotnet publish src/SteamVRTools.App -p:PublishProfile=win-x64
 - 未保存の記録があるときは、ウィンドウを閉じる前(アプリの終了時も)に保存するか確認します。
 - Valve公式のOpenVR v2.15.6(`openvr_api.cs` と64bit版 `openvr_api.dll`、BSD-3-Clause)を `src/SteamVRTools.Tracking/OpenVR/` に置いています。このDLLのため、アプリは64bit版のみです。
 
+## クレジット・サードパーティ製品の表記
+
+- アプリには **クレジット** ウィンドウがあります(メイン画面の「クレジット」ボタン、またはトレイのメニュー)。MITライセンス、サードパーティ製品の表記、商標の表記を表示します。
+- サードパーティ製品のライセンス全文は [THIRD_PARTY_NOTICES.txt](../THIRD_PARTY_NOTICES.txt) にあります。同じ内容を exe に埋め込んであり、クレジットウィンドウにも表示します。
+- 同梱しているもの: OpenVR(Valve Corporation、BSD-3-Clause)と .NET ランタイム(MIT、.NET Foundation and Contributors)。
+- SteamVR、PICO、Bigscreen Beyond は各社の商標です。SteamVR Tools は非公式のツールです。
+
 ## 状況
 
 第1段階(モード切り替え)は実装済みです。設計と未確認の事項(例: Beyond 2e のために PICO Connect 以外に切り替えが必要か)は [docs/design.md](../docs/design.md) を参照してください。

@@ -36,6 +36,7 @@ public class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("ウィンドウを開く", null, (_, _) => ShowWindow());
         menu.Items.Add("トラッキング計測を開く", null, (_, _) => ShowTracking());
+        menu.Items.Add("クレジット", null, (_, _) => ShowCredits());
         menu.Items.Add("終了", null, (_, _) => Quit());
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => ShowWindow();
@@ -44,6 +45,7 @@ public class TrayApp : ApplicationContext
         _form.PicoRequested += async () => await SwitchAsync(Mode.Pico);
         _form.BeyondRequested += async () => await SwitchAsync(Mode.Beyond);
         _form.TrackingRequested += ShowTracking;
+        _form.CreditsRequested += ShowCredits;
         _form.VisibleChanged += (_, _) => { if (_form.Visible) Refresh(); };
         // ×ボタンはトレイに格納するだけ。終了はトレイメニューの「終了」から。
         _form.FormClosing += (_, e) =>
@@ -133,6 +135,14 @@ public class TrayApp : ApplicationContext
         }
         _trackingForm.WindowState = FormWindowState.Normal;
         _trackingForm.Activate();
+    }
+
+    private void ShowCredits()
+    {
+        // 閉じたら破棄する。内容は固定なので、開くたびに作り直しても問題ない。
+        using var icon = AppIcon.Load();
+        using var form = new CreditsForm { Icon = icon };
+        form.ShowDialog();
     }
 
     private async Task SwitchAsync(Mode target)
