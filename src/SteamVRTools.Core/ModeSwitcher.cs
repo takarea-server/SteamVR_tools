@@ -43,7 +43,7 @@ public class ModeSwitcher
     {
         try
         {
-            if (_settings.ReadMode() == target)
+            if (_settings.IsFullyInMode(target))
             {
                 return new SwitchResult(SwitchOutcome.AlreadyInMode);
             }
